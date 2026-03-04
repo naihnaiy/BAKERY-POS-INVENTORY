@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'nav_bar.dart';
+import 'inventory.dart';
 
 const Color kPrimary = Color(0xFF355872);
 
@@ -99,14 +100,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   Future<void> _updateProduct({
     required String id, required String name, required String sku,
-    required String category, required int qty,
+    required String category,
     required double cost, required double price, String? imageUrl,
   }) async {
     try {
       final categoryId = await _resolveOrCreateCategory(category);
       await supabase.from('products').update({
         'name': name, 'sku': sku.isEmpty ? null : sku, 'category_id': categoryId,
-        'stock_qty': qty, 'cost': cost, 'price': price,
+        'cost': cost, 'price': price,
         if (imageUrl != null) 'image_url': imageUrl,
       }).eq('id', id);
       await _fetchProducts();
@@ -144,6 +145,27 @@ class _ProductListScreenState extends State<ProductListScreen> {
         (p['name'] as String).toLowerCase().contains(query) ||
         (p['category'] as String).toLowerCase().contains(query)).toList();
   }
+
+  void _openInventory() {
+      Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              InventoryScreen(
+                onNavTap: (int i) {
+                  Navigator.of(context).pop();
+                },
+              ),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            const begin = Offset(0.0, 1.0);
+            const end = Offset.zero;
+            final tween = Tween(begin: begin, end: end)
+                .chain(CurveTween(curve: Curves.easeOutCubic));
+            return SlideTransition(position: animation.drive(tween), child: child);
+          },
+          transitionDuration: const Duration(milliseconds: 320),
+        ),
+      ).then((_) => _fetchProducts());
+    }
 
   void _showAddCategoryDialog({required StateSetter setModalState}) {
     final TextEditingController newCatCtrl = TextEditingController();
@@ -183,13 +205,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  // ── No delete button inside dialog anymore ──
   void _showProductDialog({Map<String, dynamic>? existing}) {
     final bool isEditing = existing != null;
 
     final nameCtrl  = TextEditingController(text: isEditing ? existing['name'] as String : '');
     final skuCtrl   = TextEditingController(text: isEditing ? (existing['sku'] == '—' ? '' : existing['sku'] as String) : '');
-    final qtyCtrl   = TextEditingController(text: isEditing ? '${existing['quantity']}' : '');
+    final qtyCtrl   = TextEditingController();
     final costCtrl  = TextEditingController(text: isEditing ? (existing['cost']  as double).toStringAsFixed(2) : '');
     final priceCtrl = TextEditingController(text: isEditing ? (existing['price'] as double).toStringAsFixed(2) : '');
 
@@ -226,6 +247,44 @@ class _ProductListScreenState extends State<ProductListScreen> {
             ]);
           }
 
+ Widget qtyField;
+          if (isEditing) {
+            final int currentQty = existing['quantity'] as int;
+            qtyField = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _modalLabel('Quantity'),
+                const SizedBox(height: 6),
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    border: Border.all(color: Colors.grey.shade200),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        '$currentQty units',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            );
+          } else {
+            qtyField = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _modalLabel('Quantity'),
+                const SizedBox(height: 6),
+                _modalTextField(qtyCtrl, '0', isNumber: true),
+              ],
+            );
+          }
+
           return Dialog(
             backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -251,7 +310,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 Row(children: <Widget>[
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_modalLabel('SKU'), const SizedBox(height: 6), _modalTextField(skuCtrl, 'e.g. FLR-001')])),
                   const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_modalLabel('Quantity'), const SizedBox(height: 6), _modalTextField(qtyCtrl, '0', isNumber: true)])),
+                  Expanded(child: qtyField),
                 ]),
                 const SizedBox(height: 16),
                 Row(children: <Widget>[
@@ -313,7 +372,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
                           id: existing['id'] as String,
                           name: nameCtrl.text.trim(), sku: sku,
                           category: selectedCategory ?? 'Uncategorized',
-                          qty: int.tryParse(qtyCtrl.text.trim()) ?? 0,
                           cost: double.tryParse(costCtrl.text.trim()) ?? 0.0,
                           price: double.tryParse(priceCtrl.text.trim()) ?? 0.0,
                           imageUrl: imageUrl,
@@ -404,10 +462,54 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const SizedBox(height: 24),
-                  const Text('Products',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800,
-                        color: Color(0xFF1A2D3D), fontFamily: 'Georgia', letterSpacing: -0.5, height: 1.1)),
+                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Products',
+                          style: TextStyle(
+                            fontSize: 26, fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A2D3D), fontFamily: 'Georgia',
+                            letterSpacing: -0.5, height: 1.1,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: _openInventory,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: kPrimary,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: kPrimary.withOpacity(0.25),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: const [
+                              Icon(Icons.inventory_2_outlined, color: Colors.white, size: 15),
+                              SizedBox(width: 6),
+                              Text(
+                                'Inventory',
+                                style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600,
+                                  color: Colors.white, letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 10),
+
                   Container(
                     height: 48,
                     decoration: BoxDecoration(
