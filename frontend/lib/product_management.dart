@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -43,7 +43,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
   Future<void> _fetchProducts() async {
     try {
       setState(() => _isLoading = true);
-      // ── Dead-code fix: .select() never returns null, removed the null check ──
       final rows = List<Map<String, dynamic>>.from(
         await supabase.from('products').select('''
           id, name, sku, stock_qty, cost, price, image_url, categories ( name )
@@ -65,31 +64,75 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
   }
 
-  Future<void> _saveProduct({ required String name, required String sku, required String category,
-      required int qty, required double cost, required double price, String? imageUrl }) async {
+  Future<String> _resolveOrCreateCategory(String category) async {
+    final catResult = await supabase.from('categories').select('id').eq('name', category).maybeSingle();
+    if (catResult != null) return catResult['id'] as String;
+    final newCat = await supabase.from('categories').insert({'name': category}).select('id').single();
+    return newCat['id'] as String;
+  }
+
+  Future<bool> _isSkuTaken(String sku, {String? excludeId}) async {
+    if (sku.isEmpty) return false;
+    final results = await supabase.from('products').select('id').eq('sku', sku).eq('status', 'active');
+    if (results is! List || results.isEmpty) return false;
+    if (excludeId == null) return true;
+    return results.any((r) => r['id'] != excludeId);
+  }
+
+  Future<void> _saveProduct({
+    required String name, required String sku, required String category,
+    required int qty, required double cost, required double price, String? imageUrl,
+  }) async {
     try {
-      final catResult = await supabase.from('categories').select('id').eq('name', category).maybeSingle();
-      String categoryId;
-      if (catResult != null) { categoryId = catResult['id']; }
-      else {
-        final newCat = await supabase.from('categories').insert({'name': category}).select('id').single();
-        categoryId = newCat['id'];
-      }
+      final categoryId = await _resolveOrCreateCategory(category);
       await supabase.from('products').insert({
         'name': name, 'sku': sku.isEmpty ? null : sku, 'category_id': categoryId,
-        'stock_qty': qty, 'cost': cost, 'price': price, 'image_url': imageUrl, 'status': 'active',
+        'stock_qty': qty, 'cost': cost, 'price': price,
+        'image_url': imageUrl, 'status': 'active',
       });
       await _fetchProducts();
     } catch (e) {
-      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to save product: $e'), backgroundColor: Colors.red)); }
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save product: $e'), backgroundColor: Colors.red)); }
     }
   }
 
-  Future<String?> _uploadImage(String localPath) async {
+  Future<void> _updateProduct({
+    required String id, required String name, required String sku,
+    required String category, required int qty,
+    required double cost, required double price, String? imageUrl,
+  }) async {
     try {
-      final file = File(localPath);
+      final categoryId = await _resolveOrCreateCategory(category);
+      await supabase.from('products').update({
+        'name': name, 'sku': sku.isEmpty ? null : sku, 'category_id': categoryId,
+        'stock_qty': qty, 'cost': cost, 'price': price,
+        if (imageUrl != null) 'image_url': imageUrl,
+      }).eq('id', id);
+      await _fetchProducts();
+    } catch (e) {
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update product: $e'), backgroundColor: Colors.red)); }
+    }
+  }
+
+  Future<void> _deleteProduct(String id) async {
+    try {
+      await supabase.from('products').delete().eq('id', id);
+      await _fetchProducts();
+    } catch (e) {
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete product: $e'), backgroundColor: Colors.red)); }
+    }
+  }
+
+  Future<String?> _uploadImage(Uint8List bytes) async {
+    try {
       final fileName = 'products/${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await supabase.storage.from('product-images').upload(fileName, file);
+      await supabase.storage.from('product-images').uploadBinary(
+        fileName, bytes,
+        fileOptions: const FileOptions(contentType: 'image/jpeg'),
+      );
       return supabase.storage.from('product-images').getPublicUrl(fileName);
     } catch (e) { debugPrint('Image upload failed: $e'); return null; }
   }
@@ -140,11 +183,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  void _showAddProductDialog() {
-    final nameCtrl = TextEditingController(); final qtyCtrl = TextEditingController();
-    final costCtrl = TextEditingController(); final priceCtrl = TextEditingController();
-    final skuCtrl = TextEditingController();
-    String? selectedCategory; String? localImagePath; bool isSaving = false;
+  // ── No delete button inside dialog anymore ──
+  void _showProductDialog({Map<String, dynamic>? existing}) {
+    final bool isEditing = existing != null;
+
+    final nameCtrl  = TextEditingController(text: isEditing ? existing['name'] as String : '');
+    final skuCtrl   = TextEditingController(text: isEditing ? (existing['sku'] == '—' ? '' : existing['sku'] as String) : '');
+    final qtyCtrl   = TextEditingController(text: isEditing ? '${existing['quantity']}' : '');
+    final costCtrl  = TextEditingController(text: isEditing ? (existing['cost']  as double).toStringAsFixed(2) : '');
+    final priceCtrl = TextEditingController(text: isEditing ? (existing['price'] as double).toStringAsFixed(2) : '');
+
+    String? selectedCategory = isEditing ? existing['category'] as String : null;
+    Uint8List? imageBytes;
+    String? existingImageUrl = isEditing ? existing['imagePath'] as String? : null;
+    bool isSaving = false;
 
     showDialog<void>(
       context: context,
@@ -152,8 +204,28 @@ class _ProductListScreenState extends State<ProductListScreen> {
         builder: (BuildContext ctx, StateSetter setModalState) {
           Future<void> pickModalImage() async {
             final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-            if (image != null) setModalState(() => localImagePath = image.path);
+            if (image != null) {
+              final bytes = await image.readAsBytes();
+              setModalState(() { imageBytes = bytes; existingImageUrl = null; });
+            }
           }
+
+          Widget imagePreview;
+          if (imageBytes != null) {
+            imagePreview = ClipRRect(borderRadius: BorderRadius.circular(10),
+                child: Image.memory(imageBytes!, fit: BoxFit.cover));
+          } else if (existingImageUrl != null) {
+            imagePreview = ClipRRect(borderRadius: BorderRadius.circular(10),
+                child: Image.network(existingImageUrl!, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(Icons.broken_image_outlined, color: Colors.grey.shade400, size: 28)));
+          } else {
+            imagePreview = Column(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+              Icon(Icons.add_photo_alternate_outlined, color: Colors.grey.shade400, size: 26),
+              const SizedBox(height: 4),
+              Text('No image', style: TextStyle(fontSize: 10, color: Colors.grey.shade400)),
+            ]);
+          }
+
           return Dialog(
             backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -161,7 +233,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-                const Text('Add New Product', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                Text(isEditing ? 'Edit Product' : 'Add New Product',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
                 const SizedBox(height: 20),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
@@ -171,14 +244,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   GestureDetector(onTap: pickModalImage,
                     child: Container(width: 90, height: 72,
                       decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.grey.shade300)),
-                      child: localImagePath != null
-                          ? ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(localImagePath!), fit: BoxFit.cover))
-                          : Column(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
-                              Icon(Icons.add_photo_alternate_outlined, color: Colors.grey.shade400, size: 26),
-                              const SizedBox(height: 4),
-                              Text('No image', style: TextStyle(fontSize: 10, color: Colors.grey.shade400)),
-                            ]),
-                    ),
+                      child: imagePreview),
                   ),
                 ]),
                 const SizedBox(height: 16),
@@ -217,6 +283,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   ),
                 ]),
                 const SizedBox(height: 24),
+                // ── Cancel / Save — no delete button here ──
                 Row(children: <Widget>[
                   Expanded(child: OutlinedButton(
                     onPressed: () => Navigator.pop(ctx),
@@ -229,16 +296,38 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     onPressed: isSaving ? null : () async {
                       if (nameCtrl.text.trim().isEmpty) return;
                       setModalState(() => isSaving = true);
-                      String? imageUrl;
-                      if (localImagePath != null) imageUrl = await _uploadImage(localImagePath!);
-                      await _saveProduct(
-                        name: nameCtrl.text.trim(), sku: skuCtrl.text.trim(),
-                        category: selectedCategory ?? 'Uncategorized',
-                        qty: int.tryParse(qtyCtrl.text.trim()) ?? 0,
-                        cost: double.tryParse(costCtrl.text.trim()) ?? 0.0,
-                        price: double.tryParse(priceCtrl.text.trim()) ?? 0.0,
-                        imageUrl: imageUrl,
-                      );
+                      String? imageUrl = existingImageUrl;
+                      if (imageBytes != null) imageUrl = await _uploadImage(imageBytes!);
+                      final sku = skuCtrl.text.trim();
+                      final skuTaken = isEditing
+                          ? await _isSkuTaken(sku, excludeId: existing['id'] as String)
+                          : await _isSkuTaken(sku);
+                      if (skuTaken) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('SKU already exists. Please use a unique SKU.'), backgroundColor: Colors.orange));
+                        setModalState(() => isSaving = false);
+                        return;
+                      }
+                      if (isEditing) {
+                        await _updateProduct(
+                          id: existing['id'] as String,
+                          name: nameCtrl.text.trim(), sku: sku,
+                          category: selectedCategory ?? 'Uncategorized',
+                          qty: int.tryParse(qtyCtrl.text.trim()) ?? 0,
+                          cost: double.tryParse(costCtrl.text.trim()) ?? 0.0,
+                          price: double.tryParse(priceCtrl.text.trim()) ?? 0.0,
+                          imageUrl: imageUrl,
+                        );
+                      } else {
+                        await _saveProduct(
+                          name: nameCtrl.text.trim(), sku: sku,
+                          category: selectedCategory ?? 'Uncategorized',
+                          qty: int.tryParse(qtyCtrl.text.trim()) ?? 0,
+                          cost: double.tryParse(costCtrl.text.trim()) ?? 0.0,
+                          price: double.tryParse(priceCtrl.text.trim()) ?? 0.0,
+                          imageUrl: imageUrl,
+                        );
+                      }
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: kPrimary, foregroundColor: Colors.white,
@@ -246,13 +335,40 @@ class _ProductListScreenState extends State<ProductListScreen> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), elevation: 0),
                     child: isSaving
                         ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text('Save Product', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        : Text(isEditing ? 'Update' : 'Save Product',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   )),
                 ]),
               ]),
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _confirmDelete({required String id, required String name}) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext alertCtx) => AlertDialog(
+        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delete Product', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: Text('Are you sure you want to delete "$name"?\nThis cannot be undone.',
+            style: const TextStyle(fontSize: 13, color: Colors.black54)),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(alertCtx),
+              child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600))),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(alertCtx);
+              await _deleteProduct(id);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), elevation: 0),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }
@@ -340,12 +456,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 ],
               ),
             ),
-
-            // ── Shared Nav Bar ──
             NotchedNavBar(
               selectedIndex: _selectedIndex,
               onTap: (index) => setState(() => _selectedIndex = index),
-              onFabTap: _showAddProductDialog,
+              onFabTap: () => _showProductDialog(),
             ),
           ],
         ),
@@ -373,18 +487,16 @@ class _ProductListScreenState extends State<ProductListScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // ── Larger image ──
+            // ── Image ──
             Container(
-              width: 80,
-              height: 80,
+              width: 80, height: 80,
               decoration: BoxDecoration(
                 color: Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.grey.shade200),
               ),
               child: imageUrl != null
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                  ? ClipRRect(borderRadius: BorderRadius.circular(12),
                       child: Image.network(imageUrl, fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Icon(Icons.broken_image_outlined, color: Colors.grey.shade400, size: 28)))
                   : Column(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
@@ -395,7 +507,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
             ),
             const SizedBox(width: 14),
 
-            // ── Info ──
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,37 +514,51 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   Text(product['name'] as String,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2D3D))),
                   const SizedBox(height: 4),
-                  Text(product['category'] as String,
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                  Text(product['category'] as String, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
                   const SizedBox(height: 4),
-                  Text('SKU: $sku',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+                  Text('SKU: $sku', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
                   const SizedBox(height: 10),
-                  // ── Cost + Qty chips ──
-                  Row(children: <Widget>[
+                  Wrap(spacing: 6, runSpacing: 6, children: <Widget>[
                     _infoChip('Cost: ₱${cost.toStringAsFixed(2)}', Colors.grey.shade100, Colors.grey.shade600),
-                    const SizedBox(width: 8),
                     _infoChip('Qty: ${product['quantity']}',
-                        product['quantity'] as int > 0
-                            ? const Color(0xFFE8F5E9)
-                            : const Color(0xFFFFEBEE),
-                        product['quantity'] as int > 0
-                            ? const Color(0xFF2E7D32)
-                            : const Color(0xFFC62828)),
+                        product['quantity'] as int > 0 ? const Color(0xFFE8F5E9) : const Color(0xFFFFEBEE),
+                        product['quantity'] as int > 0 ? const Color(0xFF2E7D32) : const Color(0xFFC62828)),
+                    _infoChip('₱${price.toStringAsFixed(2)}', const Color(0xFFEAF1F8), kPrimary),
                   ]),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
 
-            // ── Price ──
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Text('₱${price.toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: kPrimary)),
-                const SizedBox(height: 4),
-                Text('selling price', style: TextStyle(fontSize: 10, color: Colors.grey.shade400)),
+            // ── ⋮ menu only ──
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.more_vert, size: 20, color: Colors.grey.shade400),
+              color: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              onSelected: (String value) {
+                if (value == 'edit') _showProductDialog(existing: product);
+                if (value == 'delete') _confirmDelete(
+                    id: product['id'] as String, name: product['name'] as String);
+              },
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'edit',
+                  child: Row(children: [
+                    Icon(Icons.edit_outlined, size: 16, color: kPrimary),
+                    const SizedBox(width: 8),
+                    const Text('Edit', style: TextStyle(fontSize: 13)),
+                  ]),
+                ),
+                PopupMenuItem<String>(
+                  value: 'delete',
+                  child: Row(children: [
+                    Icon(Icons.delete_outline, size: 16, color: Colors.red.shade400),
+                    const SizedBox(width: 8),
+                    Text('Delete', style: TextStyle(fontSize: 13, color: Colors.red.shade400)),
+                  ]),
+                ),
               ],
             ),
           ],
