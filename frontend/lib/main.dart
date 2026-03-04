@@ -1,50 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'product_management.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await dotenv.load(); // 👈 VERY IMPORTANT
+
   await Supabase.initialize(
-    url: 'https://gvyqygdakyufujgsbfgt.supabase.co',
-    anonKey: 'REMOVED',
+    url: dotenv.env['SUPABASE_URL']!,
+    anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
-   
-   try {
-    final supabase = Supabase.instance.client;
-    final response = await supabase.from('categories').select().limit(1);
-    print('✅ Supabase connected! Response: $response');
-  } catch (e) {
-    print('❌ Supabase connection failed: $e');
-  }
-  runApp(MyApp());
+
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Supabase Flutter Demo',
-      home: HomePage(),
-    );
-  }
-}
-
-class HomePage extends StatelessWidget {
-  final supabase = Supabase.instance.client;
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Supabase Demo')),
-      body: Center(
-        child: ElevatedButton(
-          onPressed: () async {
-            final response = await supabase.from('your_table').select().execute();
-            print(response.data);
-          },
-          child: Text('Fetch Data'),
-        ),
-      ),
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Bakery',
+      home: ProductListScreen(),
     );
   }
 }
