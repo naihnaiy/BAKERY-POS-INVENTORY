@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'dashboard.dart';
+import 'product_management.dart';
+// import 'reports_screen.dart';   // ← uncomment when you have this
+// import 'materials_screen.dart'; // ← uncomment when you have this
 
 const Color kPrimary = Color(0xFF355872);
 
@@ -59,12 +63,122 @@ class NotchedNavBar extends StatelessWidget {
     required this.onFabTap,
   });
 
-  static const double navHeight = 66;
-  static const double fabRadius = 28;
-  static const double navBottom = 16;
-  static const double navSideMargin = 20;
-  static const double notchOffset = -30.0;
+  static const double navHeight      = 66;
+  static const double fabRadius      = 28;
+  static const double navBottom      = 16;
+  static const double navSideMargin  = 20;
+  static const double notchOffset    = -30.0;
 
+  // ── Central navigation handler ────────────────────────────────────────────
+  void _handleTap(BuildContext context, int index) {
+    // Don't navigate if already on this screen
+    if (index == selectedIndex) return;
+
+    onTap(index); // update highlighted tab
+
+    switch (index) {
+      case 0: // Home → Dashboard
+        Navigator.of(context).pushAndRemoveUntil(
+          _route(const DashboardScreen()),
+          (route) => false,
+        );
+        break;
+
+      case 1: // Reports
+        // Navigator.of(context).pushAndRemoveUntil(
+        //   _route(const ReportsScreen()),
+        //   (route) => false,
+        // );
+        ScaffoldMessenger.of(context).showSnackBar(
+          _comingSoonSnack('Reports'),
+        );
+        break;
+
+      case 2: // Products
+        Navigator.of(context).pushAndRemoveUntil(
+          _route(const ProductListScreen()),
+          (route) => false,
+        );
+        break;
+
+      case 3: // Materials
+        // Navigator.of(context).pushAndRemoveUntil(
+        //   _route(const MaterialsScreen()),
+        //   (route) => false,
+        // );
+        ScaffoldMessenger.of(context).showSnackBar(
+          _comingSoonSnack('Materials'),
+        );
+        break;
+
+      case 4: // Logout
+        _confirmLogout(context);
+        break;
+    }
+  }
+
+  // ── Logout confirmation ───────────────────────────────────────────────────
+  void _confirmLogout(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Logout',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
+                fontFamily: 'Poppins')),
+        content: const Text('Are you sure you want to log out?',
+            style: TextStyle(fontSize: 13, color: Colors.black54,
+                fontFamily: 'Poppins')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel',
+                style: TextStyle(color: Colors.grey.shade600, fontFamily: 'Poppins')),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              // TODO: add your sign-out logic here, e.g.:
+              // supabase.auth.signOut();
+              // Navigator.of(context).pushAndRemoveUntil(
+              //   _route(const LoginScreen()), (route) => false);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade600,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Logout', style: TextStyle(fontFamily: 'Poppins')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  PageRouteBuilder<void> _route(Widget screen) => PageRouteBuilder(
+        pageBuilder: (_, __, ___) => screen,
+        transitionsBuilder: (_, animation, __, child) => FadeTransition(
+          opacity: animation,
+          child: child,
+        ),
+        transitionDuration: const Duration(milliseconds: 200),
+      );
+
+  SnackBar _comingSoonSnack(String name) => SnackBar(
+        content: Text('$name coming soon!',
+            style: const TextStyle(fontFamily: 'Poppins')),
+        backgroundColor: kPrimary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        duration: const Duration(seconds: 2),
+      );
+
+  // ─────────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Positioned(
@@ -73,7 +187,7 @@ class NotchedNavBar extends StatelessWidget {
       bottom: navBottom,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          final double navWidth = constraints.maxWidth;
+          final double navWidth    = constraints.maxWidth;
           final double fabCenterX = (navWidth / 2) + notchOffset;
 
           return SizedBox(
@@ -86,8 +200,6 @@ class NotchedNavBar extends StatelessWidget {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  // PhysicalShape paints the shadow along the actual clipped
-                  // path, so there is no rectangular grey box artifact.
                   child: PhysicalShape(
                     clipper: NotchedNavClipper(
                       notchRadius: fabRadius,
@@ -101,12 +213,12 @@ class NotchedNavBar extends StatelessWidget {
                       height: navHeight,
                       child: Row(
                         children: <Widget>[
-                          Expanded(child: _buildNavItem(Icons.home_rounded, 'Home', 0)),
-                          Expanded(child: _buildNavItem(Icons.bar_chart_rounded, 'Reports', 1)),
+                          Expanded(child: _buildNavItem(context, Icons.home_rounded,       'Home',      0)),
+                          Expanded(child: _buildNavItem(context, Icons.bar_chart_rounded,  'Reports',   1)),
                           const SizedBox(width: 64), // FAB gap
-                          Expanded(child: _buildNavItem(Icons.inventory_2_rounded, 'Products', 2)),
-                          Expanded(child: _buildNavItem(Icons.category_rounded, 'Materials', 3)),
-                          Expanded(child: _buildNavItem(Icons.logout_rounded, 'Logout', 4)),
+                          Expanded(child: _buildNavItem(context, Icons.inventory_2_rounded,'Products',  2)),
+                          Expanded(child: _buildNavItem(context, Icons.category_rounded,   'Materials', 3)),
+                          Expanded(child: _buildNavItem(context, Icons.logout_rounded,     'Logout',    4)),
                         ],
                       ),
                     ),
@@ -145,15 +257,16 @@ class NotchedNavBar extends StatelessWidget {
     );
   }
 
-  Widget _buildNavItem(IconData icon, String label, int index) {
+  Widget _buildNavItem(BuildContext context, IconData icon, String label, int index) {
     final bool selected = selectedIndex == index;
     return GestureDetector(
-      onTap: () => onTap(index),
+      onTap: () => _handleTap(context, index),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(icon, color: selected ? kPrimary : Colors.grey.shade400, size: 24),
+          Icon(icon,
+              color: selected ? kPrimary : Colors.grey.shade400, size: 24),
           const SizedBox(height: 2),
           Text(
             label,
@@ -161,6 +274,7 @@ class NotchedNavBar extends StatelessWidget {
               fontSize: 10,
               fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
               color: selected ? kPrimary : Colors.grey.shade400,
+              fontFamily: 'Poppins',
             ),
           ),
         ],

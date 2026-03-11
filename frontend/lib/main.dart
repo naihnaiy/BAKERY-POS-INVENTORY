@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'product_management.dart';
+import 'dashboard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await dotenv.load(); // 👈 VERY IMPORTANT
+  await dotenv.load();
 
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
@@ -24,7 +24,7 @@ class MyApp extends StatelessWidget {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bakery',
-      home: ProductListScreen(),
+      home: DashboardScreen(),
     );
   }
 }

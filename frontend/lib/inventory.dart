@@ -6,10 +6,6 @@ const Color kPrimary = Color(0xFF355872);
 
 final supabase = Supabase.instance.client;
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Model
-// ─────────────────────────────────────────────────────────────────────────────
-
 class StockAdjustment {
   final String id;
   final String productId;
@@ -42,10 +38,6 @@ class StockAdjustment {
         performedBy: r['profiles']?['full_name'] as String? ?? '—',
       );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Screen
-// ─────────────────────────────────────────────────────────────────────────────
 
 class InventoryScreen extends StatefulWidget {
   final ValueChanged<int>? onNavTap;
@@ -84,8 +76,6 @@ class _InventoryScreenState extends State<InventoryScreen>
     _tabController.dispose();
     super.dispose();
   }
-
-  // ── Data fetching ──────────────────────────────────────────────────────────
 
   Future<void> _fetchProducts() async {
     try {
@@ -138,9 +128,6 @@ class _InventoryScreenState extends State<InventoryScreen>
     }
   }
 
-  // ── Stock adjustment ───────────────────────────────────────────────────────
-  // DB trigger `trg_apply_product_stock_adjustment` updates stock_qty.
-
   Future<void> _saveAdjustment({
     required String productId,
     required String productName,
@@ -173,8 +160,6 @@ class _InventoryScreenState extends State<InventoryScreen>
     }
   }
 
-  // ── Reason lists (must match stock_adjustment_reason enum) ────────────────
-
   static const List<Map<String, String>> _deductReasons = [
     {'value': 'damaged',    'label': 'Damaged'},
     {'value': 'expired',    'label': 'Expired'},
@@ -187,8 +172,6 @@ class _InventoryScreenState extends State<InventoryScreen>
     {'value': 'correction', 'label': 'Correction'},
     {'value': 'other',      'label': 'Other'},
   ];
-
-  // ── Dialogs ────────────────────────────────────────────────────────────────
 
   void _showAdjustmentDialog(Map<String, dynamic> product) {
     final double current = product['stock_qty'] as double;
@@ -242,7 +225,6 @@ class _InventoryScreenState extends State<InventoryScreen>
                   ]),
                   const SizedBox(height: 20),
 
-                  // Current stock banner
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -260,7 +242,6 @@ class _InventoryScreenState extends State<InventoryScreen>
                   ),
                   const SizedBox(height: 20),
 
-                  // Add / Deduct toggle
                   _label('Adjustment Type'),
                   const SizedBox(height: 6),
                   Container(
@@ -446,8 +427,6 @@ class _InventoryScreenState extends State<InventoryScreen>
     );
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
-
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -517,8 +496,6 @@ class _InventoryScreenState extends State<InventoryScreen>
         child: Text(label,
             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: fg)),
       );
-
-  // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
