@@ -636,15 +636,9 @@ Future<bool> deleteProduct(String id) async {
   }
 
   Future<void> updateStaffRole(String userId, String role) async {
-    try {
-      await _db.rpc('update_staff_role', params: {
-        'p_user_id': userId,
-        'p_role':    role,
-      });
-    } catch (e) {
-      debugPrint('update_staff_role RPC failed: $e');
-      await _db.from('profiles').update({'role': role}).eq('id', userId);
-    }
+    // Direct update; the database rules (supabase/security.sql) only allow an
+    // owner/manager to change staff in their own bakery, and never to "owner".
+    await _db.from('profiles').update({'role': role}).eq('id', userId);
   }
 Future<void> deleteStaff(String userId) async {
   if (userId == _db.auth.currentUser?.id) {
