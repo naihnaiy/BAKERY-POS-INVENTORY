@@ -582,27 +582,46 @@ Future<bool> deleteProduct(String id) async {
   }
 
   Future<void> addStaff(Map<String, dynamic> data) async {  
-    final ownerId = _db.auth.currentUser!.id;
+    await createStaffAccount(
+      fullName: data['full_name'] as String,
+      email:    data['email'] as String,
+      password: data['password'] as String,
+      role:     data['role'] as String? ?? 'cashier',
+      pin:      data['pin'] as String?,
+    );
+  }
+
+  /// Creates a staff login + profile through the `create-staff` Edge Function
+  /// (supabase/functions/create-staff). Public sign-ups are disabled, so this
+  /// is the only way to add staff; the function checks the caller is an
+  /// owner/manager. Unlike auth.signUp, it never switches the current session.
+  /// Throws an [Exception] whose message is safe to show to the user.
+  Future<String> createStaffAccount({
+    required String fullName,
+    required String email,
+    required String password,
+    String role = 'cashier',
+    String? pin,
+  }) async {
     try {
-      final res = await _db.auth.signUp(
-        email: data['email'] as String,
-        password: data['password'] as String,
-      );
-      final newUser = res.user;
-      if (newUser == null) {
-        throw Exception('Could not create user. Email may already be registered.');
-      }
-      
-      await _db.from('profiles').upsert({
-        'id':        newUser.id,
-        'full_name': data['full_name'],
-        'pin':       data['pin'],
-        'role':      'cashier',         
-        'is_active': true,
-        'owner_id':  ownerId,  
+      final res = await _db.functions.invoke('create-staff', body: {
+        'full_name': fullName,
+        'email':     email,
+        'password':  password,
+        'role':      role,
+        if (pin != null && pin.isNotEmpty) 'pin': pin,
       });
-    } catch (e) {
-      throw Exception('Failed to create staff account: $e');
+      final id = (res.data is Map) ? res.data['id'] as String? : null;
+      if (id == null) throw Exception('Could not create the staff account.');
+      return id;
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final msg = details is Map && details['error'] != null
+          ? details['error'].toString()
+          : e.status == 404
+              ? 'The create-staff function isn\'t deployed yet.'
+              : 'Could not create the staff account (error ${e.status}).';
+      throw Exception(msg);
     }
   }
 

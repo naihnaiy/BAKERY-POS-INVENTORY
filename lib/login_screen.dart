@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/app_provider.dart';
-import 'signup_screen.dart';
 import 'dashboard.dart';
 
 const Color kPrimary = Color(0xFF355872);
@@ -216,20 +215,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                SizedBox(height: isMobile ? 16 : 20),
-
-                // ── Register link ──
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text("Don't have an account? ",
-                      style: _ts(isMobile ? 12 : 14, color: Colors.grey.shade600)),
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const SignupScreen())),
-                    child: Text('Register now',
-                        style: _ts(isMobile ? 12 : 14,
-                            w: FontWeight.w600, color: kPrimary)),
-                  ),
-                ]),
+                // Public sign-up is turned off in Supabase, so there's no
+                // "Register now" link — accounts are created by the owner.
               ],
             ),
           ),

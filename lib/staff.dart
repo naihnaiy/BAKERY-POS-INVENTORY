@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:provider/provider.dart';
+import 'providers/app_provider.dart';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const Color kStaffPrimary  = Color(0xFF355872);
@@ -105,74 +107,25 @@ Future<void> _createStaff({
   required String password,
   required String role,
 }) async {
-  final ownerSession = _sb.auth.currentSession;
-  final ownerId = _sb.auth.currentUser?.id;
-
-  if (ownerSession == null || ownerId == null) {
+  if (_sb.auth.currentUser == null) {
     _snack('Session expired. Please log in again.', Colors.red);
     return;
   }
 
   try {
-    // 1. Try signing up the staff user
-    AuthResponse? res;
-    try {
-      res = await _sb.auth.signUp(
-        email: email,
-        password: password,
-        data: {'full_name': fullName},
-      );
-    } on AuthApiException catch (e) {
-      if (e.code == 'user_already_exists') {
-        // Auth user exists but no profile — sign them in to get their ID
-        final signInRes = await _sb.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
-        res = signInRes as AuthResponse?;
-      } else {
-        rethrow;
-      }
-    }
-
-    if (res?.user == null) throw Exception('Could not get user');
-    final staffId = res!.user!.id;
-
-    // 2. Insert profile (auth.uid() is staff user at this point)
-    await _sb.from('profiles').upsert({
-      'id':        staffId,
-      'full_name': fullName,
-      'role':      role,
-      'owner_id':  ownerId,
-      'is_active': true,
-    });
-
-    // 3. Restore owner session
-    await _sb.auth.setSession(ownerSession.refreshToken!);
-
+    // Same server-side path as the web Staff screen: the create-staff Edge
+    // Function makes the login + profile. The owner stays signed in.
+    await context.read<AppProvider>().createStaffAccount(
+      fullName: fullName,
+      email:    email,
+      password: password,
+      role:     role,
+    );
     await _fetchStaff();
     _snack('Staff account created!', Colors.green);
-
   } catch (e) {
-    debugPrint('=== ERROR: $e ===');
-
-    // Always restore owner session
-    try {
-      await _sb.auth.setSession(ownerSession.refreshToken!);
-    } catch (e2) {
-      debugPrint('Failed to restore owner session: $e2');
-    }
-
-    final msg = e.toString();
-    if (msg.contains('invalid_email')) {
-      _snack('Invalid email address.', Colors.orange);
-    } else if (msg.contains('weak_password')) {
-      _snack('Password too weak. Use at least 6 characters.', Colors.orange);
-    } else if (msg.contains('Invalid login credentials')) {
-      _snack('This email is already registered with a different password.', Colors.orange);
-    } else {
-      _snack('Failed to create: $e', Colors.red);
-    }
+    debugPrint('createStaff error: $e');
+    _snack(e.toString().replaceFirst('Exception: ', ''), Colors.orange);
   }
 }
   // ── Update staff ──────────────────────────────────────────────────────────
