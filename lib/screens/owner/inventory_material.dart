@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'owner_inventory.dart';
 import 'inventory_helper.dart';
 
-const _kAccent   = Color(0xFF4A90D9);
+const _kAccent   = Color(0xFF4A90B8);
 
 class InventoryMaterialView extends StatefulWidget {
   const InventoryMaterialView({super.key});

@@ -8,12 +8,12 @@ import '../../models.dart';
 import '../../providers/app_provider.dart';
 import '../../utils/receipt_helper.dart';
 
-const kPrimary      = Color(0xFF42A5F5);
-const kPrimaryDark  = Color(0xFF1E88E5);
-const kPrimaryLight = Color(0xFF90CAF9);
-const kSurface      = Color(0xFFF1F7FF);
+const kPrimary      = Color(0xFF355872);
+const kPrimaryDark  = Color(0xFF2A4659);
+const kPrimaryLight = Color(0xFFA9C1D3);
+const kSurface      = Color(0xFFEAF1F8);
 const kBackground   = Color(0xFFFFFFFF);
-const kAccent       = Color(0xFF64B5F6);
+const kAccent       = Color(0xFF4A90B8);
 const kCardBg       = Color(0xFFFAFBFF);
 const kTextDark     = Color(0xFF334155);
 const kTextMid      = Color(0xFF64748B);
@@ -140,13 +140,15 @@ class _OwnerTransactionsScreenState extends State<OwnerTransactionsScreen> {
                 const Text('FILTER BY PERIOD',
                     style: TextStyle(color: kTextMid, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1)),
                 const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                // Wrap (not a horizontal scroll) so every period is visible
+                // on phones — mouse-drag scrolling doesn't work on Flutter web.
+                Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _filters.map((f) {
                       final sel = _filter == f.$1;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: EdgeInsets.zero,
                         child: GestureDetector(
                           onTap: () => _setFilter(f.$1),
                           child: AnimatedContainer(
@@ -168,7 +170,6 @@ class _OwnerTransactionsScreenState extends State<OwnerTransactionsScreen> {
                       );
                     }).toList(),
                   ),
-                ),
                 const SizedBox(height: 10),
               ]),
             ),
@@ -334,7 +335,7 @@ class _ChartCard extends StatelessWidget {
                           else
                             Container(height: 4,
                                 decoration: BoxDecoration(
-                                    color: const Color(0xFFE3F2FD),
+                                    color: const Color(0xFFEAF1F8),
                                     borderRadius: BorderRadius.circular(4))),
                         ]),
                       ),
@@ -382,7 +383,7 @@ class _PaySplitCard extends StatelessWidget {
   final NumberFormat fmt;
   const _PaySplitCard({required this.paySplit, required this.revenue, required this.fmt});
 
-  static const _colors = {'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF42A5F5), 'GCash': Color(0xFF7E57C2)};
+  static const _colors = {'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF355872), 'GCash': Color(0xFF7E57C2)};
 
   @override
   Widget build(BuildContext context) => Container(
@@ -410,7 +411,7 @@ class _PaySplitCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(value: pct, minHeight: 6,
-                      backgroundColor: const Color(0xFFF1F7FF), valueColor: AlwaysStoppedAnimation(color)),
+                      backgroundColor: const Color(0xFFEAF1F8), valueColor: AlwaysStoppedAnimation(color)),
                 ),
               ]),
             );
@@ -426,7 +427,7 @@ class _TxCard extends StatelessWidget {
   const _TxCard({required this.tx, required this.fmt});
 
   static const _methodColors = {
-    'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF42A5F5), 'GCash': Color(0xFF7E57C2),
+    'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF355872), 'GCash': Color(0xFF7E57C2),
   };
 
   @override
@@ -462,8 +463,9 @@ class _TxCard extends StatelessWidget {
               children: [
                 Text(fmt.format(tx.totalAmount),
                     style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 16)),
+                const SizedBox(width: 8),
                 const Spacer(),
-                Container(
+                Flexible(flex: 3, child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: kSurface,
@@ -472,6 +474,8 @@ class _TxCard extends StatelessWidget {
                   ),
                   child: Text(
                     txNum,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -479,7 +483,7 @@ class _TxCard extends StatelessWidget {
                       letterSpacing: 0.5,
                     ),
                   ),
-                ),
+                )),
               ],
             ),
           subtitle: Padding(
@@ -607,10 +611,17 @@ class _SumItem extends StatelessWidget {
   const _SumItem({required this.label, required this.value, required this.icon});
 
   @override
-  Widget build(BuildContext context) => Column(children: [
+  // Expanded + FittedBox: the 4 stats share the row equally and long peso
+  // values shrink to fit on phones instead of overflowing.
+  Widget build(BuildContext context) => Expanded(child: Column(children: [
         Icon(icon, color: Colors.white70, size: 16),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
-      ]);
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, maxLines: 1,
+              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+        ),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 10)),
+      ]));
 }

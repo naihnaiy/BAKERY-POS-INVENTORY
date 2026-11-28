@@ -215,7 +215,7 @@ class _ProductPanel extends StatelessWidget {
                   fontSize: 12,
                 ),
                 backgroundColor: Colors.white,
-                side: BorderSide(color: selected ? kPrimary : const Color(0xFFBBDEFB)),
+                side: BorderSide(color: selected ? kPrimary : const Color(0xFFD6E3ED)),
               ),
             );
           },
@@ -264,7 +264,7 @@ class _ProductCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFBBDEFB), width: 1),
+            border: Border.all(color: const Color(0xFFD6E3ED), width: 1),
             boxShadow: const [
               BoxShadow(color: Color(0x121565C0), blurRadius: 8, offset: Offset(0, 3))
             ],
@@ -417,7 +417,7 @@ class _CartItemRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: kBackground,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE3F2FD)),
+        border: Border.all(color: const Color(0xFFEAF1F8)),
       ),
       child: Row(children: [
         Container(
@@ -564,7 +564,7 @@ class _CheckoutFooter extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFBBDEFB), width: 1)),
+        border: Border(top: BorderSide(color: Color(0xFFD6E3ED), width: 1)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _TotalRow('Subtotal:', fmt.format(app.cartSubtotal)),
@@ -574,7 +574,7 @@ class _CheckoutFooter extends StatelessWidget {
         _TotalRow('VAT Base (excl.):', fmt.format(vatBase)),
         _TotalRow('VAT 12%:', fmt.format(app.vatAmount)),
         const SizedBox(height: 4),
-        const Divider(color: Color(0xFFBBDEFB)),
+        const Divider(color: Color(0xFFD6E3ED)),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('TOTAL:',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kPrimary)),
@@ -704,7 +704,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                                     fontSize: 12, fontWeight: FontWeight.w500)),
                           ]),
                         )),
-                    const Divider(color: Color(0xFFBBDEFB)),
+                    const Divider(color: Color(0xFFD6E3ED)),
                     if (app.discountAmount > 0)
                       _SummaryRow('Discount:',
                           '- ${fmt.format(app.discountAmount)}',
@@ -902,7 +902,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                              color: const Color(0xFFBBDEFB), width: 2),
+                              color: const Color(0xFFD6E3ED), width: 2),
                         ),
                         child: SizedBox(
                           width: 180, height: 180,
@@ -1144,7 +1144,7 @@ class _PayBtn extends StatelessWidget {
           decoration: BoxDecoration(
             color: sel ? kPrimary : Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: sel ? kPrimary : const Color(0xFFBBDEFB)),
+            border: Border.all(color: sel ? kPrimary : const Color(0xFFD6E3ED)),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, color: sel ? Colors.white : kTextMid, size: 18),

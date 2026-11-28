@@ -2,7 +2,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import 'providers/app_provider.dart';
 import 'nav_bar.dart';
 import 'batch.dart';
 
@@ -181,30 +184,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
     setState(() => _loading = true);
     try {
       final rows = List<Map<String, dynamic>>.from(
+        // Same columns/filter as the web UI (AppProvider.loadProducts).
         await supabase.from('products').select(
-          'id, name, sku, cost, price, image_url, categories(name)'
+          'id, name, sku, cost, price, image_url, category, stock'
         )
-        .eq('status', 'active')
-        .eq('owner_id', supabase.auth.currentUser!.id)
+        .eq('is_active', true)
         .order('name'),
       );
-      final stockRows = List<Map<String, dynamic>>.from(
-        await supabase.from('product_stock').select('product_id, total_qty'),
-      );
-      final stockMap = {
-        for (final s in stockRows)
-          s['product_id'] as String: (s['total_qty'] as num).toInt()
-      };
       setState(() {
         _products = rows.map((r) => {
           'id':         r['id'],
           'name':       r['name'] ?? '',
           'sku':        r['sku'] ?? '—',
-          'quantity':   stockMap[r['id'] as String] ?? 0,
+          'quantity':   ((r['stock'] ?? 0) as num).toInt(),
           'cost':       ((r['cost']  ?? 0) as num).toDouble(),
           'price':      ((r['price'] ?? 0) as num).toDouble(),
           'imagePath':  r['image_url'],
-          'category':   r['categories']?['name'] ?? 'Uncategorized',
+          'category':   ((r['category'] as String?)?.trim().isNotEmpty ?? false)
+              ? r['category'] as String : 'Uncategorized',
           'dateMade':   null,
           'expiryDate': null,
         }).toList();
@@ -215,70 +212,58 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
   }
 
-  Future<String> _categoryId(String name) async {
-    final res = await supabase
-        .from('categories')
-        .select('id')
-        .eq('name', name)
-        .eq('owner_id', supabase.auth.currentUser!.id)
-        .maybeSingle();
-    if (res != null) return res['id'] as String;
-    try {
-      return (await supabase.from('categories').insert({
-        'name':     name,
-        'owner_id': supabase.auth.currentUser!.id,
-      }).select('id').single())['id'] as String;
-    } on PostgrestException catch (e) {
-      if (e.code == '23505') {
-        final existing = await supabase.from('categories')
-            .select('id').eq('name', name).single();
-        return existing['id'] as String;
-      }
-      rethrow;
-    }
-  }
-
   Future<bool> _skuTaken(String sku, {String? excludeId}) async {
     if (sku.isEmpty) return false;
     final res = await supabase.from('products').select('id')
-        .eq('sku', sku).eq('status', 'active');
+        .eq('sku', sku).eq('is_active', true);
     if (res is! List || res.isEmpty) return false;
     return excludeId == null || res.any((r) => r['id'] != excludeId);
   }
 
+  // Writes the same fields as the web UI's product form
+  // (owner_products_screen.dart → AppProvider.addProduct). The `categories`
+  // table is still used as the phone's picker list, but the product itself
+  // stores the category name as text, like the web does.
   Future<void> _saveProduct(Map<String, dynamic> d) async {
-    try {
-      await supabase.from('products').insert({
-        'name':        d['name'],
-        'sku':         d['sku'],
-        'category_id': await _categoryId(d['category'] as String),
-        'cost':        d['cost'],
-        'price':       d['price'],
-        'image_url':   d['imageUrl'],
-        'status':      'active',
-        'owner_id':    supabase.auth.currentUser!.id,
-      });
-      await _fetchProducts();
-    } catch (e) { _snack('Failed to save: $e', Colors.red); }
+    final sku = (d['sku'] as String?)?.trim() ?? '';
+    final ok = await context.read<AppProvider>().addProduct({
+      'id':                  const Uuid().v4(),
+      'name':                d['name'],
+      'sku':                 sku.isEmpty ? null : sku,
+      'category':            d['category'],
+      'cost':                d['cost'],
+      'price':               d['price'],
+      'image_url':           d['imageUrl'],
+      'stock':               0,
+      'unit':                'pcs',
+      'is_active':           true,
+      'low_stock_threshold': 10,
+      'owner_id':            supabase.auth.currentUser!.id,
+    });
+    if (!ok) _snack('Failed to save product', Colors.red);
+    await _fetchProducts();
   }
 
   Future<void> _updateProduct(String id, Map<String, dynamic> d) async {
-    try {
-      await supabase.from('products').update({
-        'name': d['name'], 'sku': d['sku'],
-        'category_id': await _categoryId(d['category'] as String),
-        'cost': d['cost'], 'price': d['price'],
-        if (d['imageUrl'] != null) 'image_url': d['imageUrl'],
-      }).eq('id', id);
-      await _fetchProducts();
-    } catch (e) { _snack('Failed to update: $e', Colors.red); }
+    final sku = (d['sku'] as String?)?.trim() ?? '';
+    final ok = await context.read<AppProvider>().updateProduct(id, {
+      'name':     d['name'],
+      'sku':      sku.isEmpty ? null : sku,
+      'category': d['category'],
+      'cost':     d['cost'],
+      'price':    d['price'],
+      if (d['imageUrl'] != null) 'image_url': d['imageUrl'],
+    });
+    if (!ok) _snack('Failed to update product', Colors.red);
+    await _fetchProducts();
   }
 
+  // Same as the web: detaches stock-adjustment and production history first,
+  // so products that already have records can still be deleted.
   Future<void> _deleteProduct(String id) async {
-    try {
-      await supabase.from('products').delete().eq('id', id);
-      await _fetchProducts();
-    } catch (e) { _snack('Failed to delete: $e', Colors.red); }
+    final ok = await context.read<AppProvider>().deleteProduct(id);
+    if (!ok) _snack('Failed to delete product', Colors.red);
+    await _fetchProducts();
   }
 
   Future<void> _deleteCategory(String id, String name) async {

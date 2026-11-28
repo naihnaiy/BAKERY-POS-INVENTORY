@@ -122,7 +122,7 @@ class _CashierSalesScreenState extends State<CashierSalesScreen>
                                 else
                                   Container(height: 4,
                                       decoration: BoxDecoration(
-                                          color: const Color(0xFFE3F2FD),
+                                          color: const Color(0xFFEAF1F8),
                                           borderRadius: BorderRadius.circular(4))),
                               ],
                             ),
@@ -184,7 +184,7 @@ class _CashierSalesScreenState extends State<CashierSalesScreen>
                           borderRadius: BorderRadius.circular(4),
                           child: LinearProgressIndicator(
                             value: pct, minHeight: 6,
-                            backgroundColor: const Color(0xFFF1F7FF),
+                            backgroundColor: const Color(0xFFEAF1F8),
                             valueColor: AlwaysStoppedAnimation(color),
                           ),
                         ),
@@ -231,7 +231,7 @@ class _CashierSalesScreenState extends State<CashierSalesScreen>
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
                         value: barW, minHeight: 4,
-                        backgroundColor: const Color(0xFFF1F7FF),
+                        backgroundColor: const Color(0xFFEAF1F8),
                         valueColor: const AlwaysStoppedAnimation(kPrimary),
                       ),
                     ),
@@ -289,7 +289,7 @@ class _TxCard extends StatelessWidget {
   const _TxCard({required this.tx, required this.fmt});
 
   static const _methodColors = {
-    'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF42A5F5), 'GCash': Color(0xFF7E57C2),
+    'Cash': Color(0xFF66BB6A), 'Card': Color(0xFF355872), 'GCash': Color(0xFF7E57C2),
   };
 
   @override
@@ -337,7 +337,7 @@ class _TxCard extends StatelessWidget {
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kTextDark)),
                 ]),
               )),
-              const Divider(height: 16, color: Color(0xFFBBDEFB)),
+              const Divider(height: 16, color: Color(0xFFD6E3ED)),
               if (tx.discountAmount > 0) ...[
                 _Row('Subtotal:', fmt.format(tx.subtotalAmount)),
                 _Row('Discount:', '- ${fmt.format(tx.discountAmount)}', color: Colors.green),

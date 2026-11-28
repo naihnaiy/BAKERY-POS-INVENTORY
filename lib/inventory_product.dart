@@ -73,34 +73,24 @@ class InventoryProductViewState extends State<InventoryProductView>
   setState(() => loadP = true);
   try {
     final rows = List<Map<String, dynamic>>.from(
+      // Same columns/filter as the web UI (AppProvider.loadProducts).
       await _sb.from('products')
-          .select('id, name, sku, image_url, low_stock_level, '
-              'unit, categories(name), price, cost')
-          .eq('status', 'active')
-          .eq('owner_id', _sb.auth.currentUser!.id)
+          .select('id, name, sku, image_url, stock, low_stock_threshold, '
+              'unit, category, price, cost')
+          .eq('is_active', true)
           .order('name'));
 
-    // ── DEBUG 1: raw rows from Supabase
-    debugPrint('=== RAW ROWS FROM SUPABASE ===');
-    for (final r in rows) {
-      debugPrint('  name=${r['name']} | sku=${r['sku']} | '
-          'sku_type=${r['sku']?.runtimeType}');
-    }
-
-    final stockRows = List<Map<String, dynamic>>.from(
-        await _sb.from('product_stock').select('product_id, total_qty'));
-    final stockMap = {for (final s in stockRows)
-      s['product_id'] as String: (s['total_qty'] as num).toInt()};
-
     final batchRows = List<Map<String, dynamic>>.from(
-        await _sb.from('batches')
-            .select('product_id, quantity, expiry_date'));
+        await _sb.from('production_records')
+            .select('product_id, quantity_produced, waste_quantity, expiry_date')
+            .eq('is_disposed', false));
     final Map<String, Map<String, int>> bSum = {};
     final today = DateUtils.dateOnly(DateTime.now());
 
     for (final b in batchRows) {
       final pid = b['product_id'] as String? ?? '';
-      final qty = ((b['quantity'] ?? 0) as num).toInt();
+      final qty = ((b['quantity_produced'] ?? 0) as num).toInt() -
+                  ((b['waste_quantity']    ?? 0) as num).toInt();
       final exp = b['expiry_date'] != null
           ? DateTime.tryParse(b['expiry_date'].toString()) : null;
       bSum.putIfAbsent(pid, () =>
@@ -119,15 +109,13 @@ class InventoryProductViewState extends State<InventoryProductView>
     setState(() {
       products = rows.map((r) {
         final id    = r['id']    as String? ?? '';
-        final fq    = stockMap[id] ?? 0;
-        final low   = ((r['low_stock_level'] ?? 10) as num).toInt();
+        final fq    = ((r['stock'] ?? 0) as num).toInt();
+        final low   = ((r['low_stock_threshold'] ?? 10) as num).toInt();
         final s     = bSum[id] ?? {};
         final price = ((r['price'] ?? 0) as num).toDouble();
         final cost  = ((r['cost']  ?? 0) as num).toDouble();
         final sku   = r['sku'] as String? ?? '-';
-
-        // ── DEBUG 2: mapped product
-        debugPrint('  MAPPED: name=${ r['name']} | sku=$sku');
+        final cat   = (r['category'] as String?)?.trim() ?? '';
 
         return <String, dynamic>{
           'id':       id,
@@ -135,12 +123,13 @@ class InventoryProductViewState extends State<InventoryProductView>
           'sku':      sku,
           'unit':     r['unit']  as String? ?? 'pcs',
           'image_url': r['image_url'] as String?,
-          'category': r['categories']?['name'] as String? ?? 'Uncategorized',
+          'category': cat.isEmpty ? 'Uncategorized' : cat,
           'price':    price,
           'cost':     cost,
           'freshQty': fq,
           'low':      low,
-          'isOut':    fq == 0,
+          // Same rule as Product.isOutOfStock / isLowStock in models.dart
+          'isOut':    fq <= 0,
           'isLow':    fq > 0 && fq <= low,
           'expiredBatches': s['expired'] ?? 0,
           'soonBatches':    s['soon']    ?? 0,
@@ -149,13 +138,6 @@ class InventoryProductViewState extends State<InventoryProductView>
       }).toList();
       loadP = false;
     });
-
-    // ── DEBUG 3: final products list
-    debugPrint('=== FINAL PRODUCTS LIST ===');
-    for (final p in products) {
-      debugPrint('  name=${p['name']} | sku=${p['sku']}');
-    }
-
   } catch (e) {
     debugPrint('fetchProducts ERROR: $e');
     setState(() => loadP = false);
@@ -172,19 +154,21 @@ class InventoryProductViewState extends State<InventoryProductView>
         return;
       }
       final rows = List<Map<String, dynamic>>.from(
-        await _sb.from('batches')
-            .select('id, product_id, quantity, date_made, '
-                'expiry_date, products(name, image_url)')
+        await _sb.from('production_records')
+            .select('id, product_id, quantity_produced, waste_quantity, '
+                'recorded_at, expiry_date, products(name, image_url)')
             .inFilter('product_id', ownerProductIds)
-            .order('date_made', ascending: false));
+            .eq('is_disposed', false)
+            .order('recorded_at', ascending: false));
       setState(() {
         batches = rows.map((r) => <String, dynamic>{
           'id':          r['id'],
           'productName': r['products']?['name']      as String? ?? '-',
           'imageUrl':    r['products']?['image_url'] as String?,
-          'quantity':    ((r['quantity'] ?? 0) as num).toInt(),
-          'dateMade':    r['date_made']   != null
-              ? DateTime.tryParse(r['date_made'].toString())   : null,
+          'quantity':    ((r['quantity_produced'] ?? 0) as num).toInt() -
+                         ((r['waste_quantity']    ?? 0) as num).toInt(),
+          'dateMade':    r['recorded_at'] != null
+              ? DateTime.tryParse(r['recorded_at'].toString())?.toLocal() : null,
           'expiryDate':  r['expiry_date'] != null
               ? DateTime.tryParse(r['expiry_date'].toString()) : null,
         }).toList();

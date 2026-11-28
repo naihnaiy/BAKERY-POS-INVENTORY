@@ -21,8 +21,8 @@ const Color kRed      = Color(0xFFE74C3C);
 const Color kRedBg    = Color(0xFFFEEBE9);
 const Color kBlue     = Color(0xFF1D6FA4);
 const Color kBlueBg   = Color(0xFFE8F2FA);
-const Color kAccent   = Color(0xFF4A90D9);
-const Color kAccentBg = Color(0xFFEBF4FF);
+const Color kAccent   = Color(0xFF4A90B8);
+const Color kAccentBg = Color(0xFFEAF1F8);
 // ── Typography ────────────────────────────────────────────────────────────────
 TextStyle ts(double size, {FontWeight w = FontWeight.normal, Color? color}) =>
     TextStyle(fontSize: size, fontWeight: w, color: color, fontFamily: 'Poppins');

@@ -333,7 +333,7 @@ class _RcpDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Padding(
         padding: EdgeInsets.symmetric(vertical: 6),
-        child: Divider(height: 1, thickness: 1, color: Color(0xFFBBDEFB)),
+        child: Divider(height: 1, thickness: 1, color: Color(0xFFD6E3ED)),
       );
 }
 

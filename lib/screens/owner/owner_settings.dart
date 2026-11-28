@@ -58,19 +58,19 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               title: Text('RenJoy Bakery', style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text('RenJoy Bakery is a family-owned bakery in Taguig City, Metro Manila, specializing in delicious cakes, pastries, and breads. We are committed to using high-quality ingredients and traditional baking methods to create sweet treats that bring joy to our customers. Our cozy shop offers a warm and inviting atmosphere where you can enjoy our freshly baked goods with a cup of coffee. Whether you are celebrating a special occasion or just craving something sweet, RenJoy Bakery is here to satisfy your cravings with our delectable offerings.'),
             ),
-            Divider(color: Color(0xFFBBDEFB)),
+            Divider(color: Color(0xFFD6E3ED)),
             ListTile(
               leading: Icon(Icons.location_on_outlined, color: kPrimary),
               title: Text('123 Bakery Street, Taguig City, Metro Manila'),
               subtitle: Text('Address'),
             ),
-            Divider(color: Color(0xFFBBDEFB)),
+            Divider(color: Color(0xFFD6E3ED)),
             ListTile(
               leading: Icon(Icons.phone_outlined, color: kPrimary),
               title: Text('(02) 8123-4567'),
               subtitle: Text('Phone Number'),
             ),
-            Divider(color: Color(0xFFBBDEFB)),
+            Divider(color: Color(0xFFD6E3ED)),
             ListTile(
               leading: Icon(Icons.receipt_outlined, color: kPrimary),
               title: Text('TIN: 123-456-789-000  VAT Registered'),
@@ -93,7 +93,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 final i = entry.key;
                 final dc = entry.value;
                 return Column(children: [
-                  if (i > 0) const Divider(color: Color(0xFFBBDEFB), height: 1),
+                  if (i > 0) const Divider(color: Color(0xFFD6E3ED), height: 1),
                   ListTile(
                     leading: Container(
                       width: 40, height: 40,
@@ -127,7 +127,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white, borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFBBDEFB)),
+              border: Border.all(color: const Color(0xFFD6E3ED)),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Add New Discount Code',
@@ -223,7 +223,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               trailing: const Icon(Icons.chevron_right, color: kPrimary),
               onTap: () => _showChangePasswordDialog(context),
             ),
-            const Divider(color: Color(0xFFBBDEFB), height: 1),
+            const Divider(color: Color(0xFFD6E3ED), height: 1),
             ListTile(
               leading: const Icon(Icons.delete_forever, color: kError),
               title: const Text('Delete Account', style: TextStyle(fontWeight: FontWeight.bold, color: kError)),
@@ -338,7 +338,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 decoration: BoxDecoration(
                   color: _remainingPasswordChanges <= 2
                       ? const Color(0xFFFFF3E0)
-                      : const Color(0xFFE3F2FD),
+                      : const Color(0xFFEAF1F8),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(children: [

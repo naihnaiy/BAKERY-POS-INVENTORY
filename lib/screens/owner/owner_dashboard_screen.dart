@@ -201,8 +201,8 @@ class _HeroCard extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [
-          BoxShadow(color: Color(0x551E88E5), blurRadius: 28, spreadRadius: 2, offset: Offset(0, 10)),
-          BoxShadow(color: Color(0x1A1E88E5), blurRadius: 8, offset: Offset(0, 3)),
+          BoxShadow(color: Color(0x552A4659), blurRadius: 28, spreadRadius: 2, offset: Offset(0, 10)),
+          BoxShadow(color: Color(0x1A2A4659), blurRadius: 8, offset: Offset(0, 3)),
         ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -378,7 +378,7 @@ class _TrendAndSellersCardState extends State<_TrendAndSellersCard> {
           ]),
 
           const SizedBox(height: 16),
-          const Divider(height: 1, color: Color(0xFFF1F7FF)),
+          const Divider(height: 1, color: Color(0xFFEAF1F8)),
           const SizedBox(height: 16),
 
           // ── Split layout ──────────────────────────────────────────────────
@@ -464,7 +464,7 @@ class _TrendAndSellersCardState extends State<_TrendAndSellersCard> {
                 width: 1,
                 height: 160,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: const Color(0xFFF1F7FF),
+                color: const Color(0xFFEAF1F8),
               ),
 
               // ── RIGHT: Best sellers horizontal bar chart ──────────────────
@@ -545,7 +545,7 @@ class _TrendAndSellersCardState extends State<_TrendAndSellersCard> {
                                       height: 6,
                                       width: constraints.maxWidth,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFF1F7FF),
+                                        color: const Color(0xFFEAF1F8),
                                         borderRadius:
                                             BorderRadius.circular(3),
                                       ),
@@ -746,7 +746,7 @@ class _PaymentSplitCard extends StatelessWidget {
 
   static const _methodColors = {
     'Cash':  Color(0xFF66BB6A),
-    'Card':  Color(0xFF42A5F5),
+    'Card':  Color(0xFF355872),
     'GCash': Color(0xFF7E57C2),
   };
   static const _methodIcons = {
@@ -795,7 +795,7 @@ class _PaymentSplitCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: pct, minHeight: 6,
-                  backgroundColor: const Color(0xFFF1F7FF),
+                  backgroundColor: const Color(0xFFEAF1F8),
                   valueColor: AlwaysStoppedAnimation(color),
                 ),
               ),
@@ -870,7 +870,7 @@ class _SellerCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(3),
                   child: LinearProgressIndicator(
                     value: barWidth, minHeight: 4,
-                    backgroundColor: const Color(0xFFF1F7FF),
+                    backgroundColor: const Color(0xFFEAF1F8),
                     valueColor: AlwaysStoppedAnimation(barColor),
                   ),
                 ),
@@ -890,7 +890,7 @@ class _TxTile extends StatelessWidget {
 
   static const _methodColors = {
     'Cash':  Color(0xFF66BB6A),
-    'Card':  Color(0xFF42A5F5),
+    'Card':  Color(0xFF355872),
     'GCash': Color(0xFF7E57C2),
   };
 
@@ -919,7 +919,7 @@ class _TxTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F7FF),
+              color: const Color(0xFFEAF1F8),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(txNum,

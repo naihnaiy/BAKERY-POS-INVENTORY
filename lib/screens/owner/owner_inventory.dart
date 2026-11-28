@@ -10,8 +10,8 @@ import '../../main.dart';
 
 
 // ── Constants (match main.dart palette) ──────────────────────────────────
-const Color _kPrimary  = kPrimary;       // Color(0xFF42A5F5) Soft Sky Blue
-const Color _kSurface  = kSurface;       // Color(0xFFF1F7FF)
+const Color _kPrimary  = kPrimary;       // Color(0xFF355872) Soft Sky Blue
+const Color _kSurface  = kSurface;       // Color(0xFFEAF1F8)
 const Color _kText     = kTextDark;      // Color(0xFF334155)
 const Color _kSubtext  = kTextMid;       // Color(0xFF64748B)
 const Color _kDivider  = Color(0xFFE2E8F0);
@@ -19,8 +19,8 @@ const Color _kGreen    = kSuccess;       // Color(0xFF66BB6A)
 const Color _kGreenBg  = Color(0xFFE8F5E9);
 const Color _kRed      = kError;         // Color(0xFFEF5350)
 const Color _kRedBg    = Color(0xFFFFEBEE);
-const Color _kBlue     = kPrimaryDark;   // Color(0xFF1E88E5)
-const Color _kBlueBg   = Color(0xFFE3F2FD);
+const Color _kBlue     = kPrimaryDark;   // Color(0xFF2A4659)
+const Color _kBlueBg   = Color(0xFFEAF1F8);
 const Color kBorder = Color(0xFFE0E0E0); // light grey border
 TextStyle _ts(double size, {FontWeight w = FontWeight.normal, Color? color}) =>
     TextStyle(fontSize: size, fontWeight: w, color: color);

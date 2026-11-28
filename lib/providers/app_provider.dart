@@ -41,7 +41,18 @@ class AppProvider extends ChangeNotifier {
   DiscountCode? appliedDiscount;
 
   SupabaseClient get _db => Supabase.instance.client;
-  SupabaseClient get supabase => _db; 
+  SupabaseClient get supabase => _db;
+
+  AppProvider() {
+    // Keep the tablet/desktop UI in sync when the phone UI logs out.
+    _db.auth.onAuthStateChange.listen((s) {
+      if (s.event == AuthChangeEvent.signedOut && currentUser != null) {
+        currentUser = null;
+        cart.clear();
+        notifyListeners();
+      }
+    });
+  }
   
 
   Future<void> login(String email, String password) async {
@@ -51,33 +62,7 @@ class AppProvider extends ChangeNotifier {
           email: email.trim(), password: password);
       final authUser = res.user;
       if (authUser == null) throw Exception('Login failed. Please try again.');
-
-      final profile = await _db
-          .from('profiles')
-          .select('id, role, full_name, is_active, pin')
-          .eq('id', authUser.id)
-          .maybeSingle();
-
-      final userEmail = authUser.email ?? email;
-
-      if (profile == null) {
-        currentUser = BakeryUser(
-            id: authUser.id, email: userEmail,
-            role: 'owner', fullName: 'Admin', isActive: true);
-      } else {
-        currentUser = BakeryUser.fromProfileJson({...profile, 'email': userEmail});
-      }
-
-      if (!currentUser!.isActive) {
-        await _db.auth.signOut();
-        currentUser = null;
-        throw Exception('Account deactivated. Contact the owner.');
-      }
-
-      await loadProducts();
-      await Future.wait([loadBatches(), loadAdjustmentLog()]);
-      if (currentUser!.isOwnerOrManager) await loadDashboard();
-      await loadAllTransactions(filter: 'all');
+      await _loadSignedInUser(authUser, email);
     } catch (e) {
       final msg = e.toString().toLowerCase();
       if (msg.contains('network') || msg.contains('socket') || msg.contains('connection')) {
@@ -86,6 +71,57 @@ class AppProvider extends ChangeNotifier {
         error = 'Invalid email or password. Please try again.';
       }
     } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Loads the profile + data for an already-authenticated Supabase user.
+  Future<void> _loadSignedInUser(User authUser, String fallbackEmail) async {
+    final profile = await _db
+        .from('profiles')
+        .select('id, role, full_name, is_active, pin')
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+    final userEmail = authUser.email ?? fallbackEmail;
+
+    if (profile == null) {
+      currentUser = BakeryUser(
+          id: authUser.id, email: userEmail,
+          role: 'owner', fullName: 'Admin', isActive: true);
+    } else {
+      currentUser = BakeryUser.fromProfileJson({...profile, 'email': userEmail});
+    }
+
+    if (!currentUser!.isActive) {
+      await _db.auth.signOut();
+      currentUser = null;
+      throw Exception('Account deactivated. Contact the owner.');
+    }
+
+    await loadProducts();
+    await Future.wait([loadBatches(), loadAdjustmentLog()]);
+    if (currentUser!.isOwnerOrManager) await loadDashboard();
+    await loadAllTransactions(filter: 'all');
+  }
+
+  bool _restoring = false;
+
+  /// Picks up a Supabase session created elsewhere (e.g. the phone UI's own
+  /// login, or a page reload) so the tablet/desktop UI doesn't ask again.
+  Future<void> restoreSession() async {
+    final authUser = _db.auth.currentUser;
+    if (authUser == null || currentUser != null || _restoring) return;
+    _restoring = true;
+    isLoading = true; notifyListeners();
+    try {
+      await _loadSignedInUser(authUser, authUser.email ?? '');
+    } catch (e) {
+      debugPrint('restoreSession failed: $e');
+      currentUser = null;
+    } finally {
+      _restoring = false;
       isLoading = false;
       notifyListeners();
     }

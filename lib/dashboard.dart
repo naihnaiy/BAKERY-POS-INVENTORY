@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'nav_bar.dart';
 import 'inventory.dart';
-import 'recipe.dart';
-import 'expenses.dart';
 import 'staff.dart';
-import 'shift_logs.dart';
-// import 'reports_screen.dart';
-// import 'pos_screen.dart'; 
-// import 'suppliers_screen.dart';
+// Web/desktop screens the phone has no version of — reused as-is so both UIs
+// show the same data and logic (same approach as Settings in nav_bar.dart).
+import 'screens/owner/owner_transaction_screen.dart' show OwnerTransactionsScreen;
+import 'screens/owner/owner_production_screen.dart' show OwnerProductionScreen;
+import 'screens/owner/owner_analysis.dart' show OwnerAnalysisScreen;
 
 const Color kPrimary = Color(0xFF355872);
 const Color kAccent  = Color(0xFF4A90B8);
@@ -45,50 +44,140 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Map<String, dynamic>> _outOfStockProducts = [];
   bool _loadingInventory = true;
 
-  final double _weekRevenue   = 18450.00;
-  final int    _weekOrders    = 214;
-  final double _avgOrderValue = 86.20;
-  final double _revenueGrowth = 12.4;
+  double _weekRevenue   = 0.0;
+  int    _weekOrders    = 0;
+  double _avgOrderValue = 0.0;
+  double _revenueGrowth = 0.0;
+  bool _loadingSales = true;
 
-  final List<_Transaction> _recentTransactions = [
-    _Transaction(id: 'ORD-0091', items: 'Iced Latte × 2, Croissant × 1', total: 320.00,
-        createdAt: DateTime.now().subtract(const Duration(minutes: 8))),
-    _Transaction(id: 'ORD-0090', items: 'Americano × 1, Sandwich × 2',   total: 415.00,
-        createdAt: DateTime.now().subtract(const Duration(minutes: 23))),
-    _Transaction(id: 'ORD-0089', items: 'Matcha Latte × 3',               total: 480.00,
-        createdAt: DateTime.now().subtract(const Duration(minutes: 41))),
-    _Transaction(id: 'ORD-0088', items: 'Espresso × 1, Muffin × 1',       total: 195.00,
-        createdAt: DateTime.now().subtract(const Duration(hours: 1, minutes: 5))),
-    _Transaction(id: 'ORD-0087', items: 'Cold Brew × 2, Bagel × 1',       total: 370.00,
-        createdAt: DateTime.now().subtract(const Duration(hours: 1, minutes: 38))),
-  ];
-
-  final List<_TopProduct> _topProducts = [
-    _TopProduct(name: 'Iced Latte',   qtySold: 87, revenue: 6960.00),
-    _TopProduct(name: 'Cold Brew',    qtySold: 64, revenue: 5120.00),
-    _TopProduct(name: 'Matcha Latte', qtySold: 58, revenue: 4640.00),
-    _TopProduct(name: 'Croissant',    qtySold: 52, revenue: 2080.00),
-    _TopProduct(name: 'Americano',    qtySold: 49, revenue: 2450.00),
-  ];
-
-  final List<double> _weeklyBars = [2100, 3200, 2800, 3900, 2600, 4200, 3150];
+  List<_Transaction> _recentTransactions = [];
+  List<_TopProduct> _topProducts = [];
+  List<double> _weeklyBars = List.filled(7, 0.0);
   static const List<String> _weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   @override
-  void initState() { super.initState(); _fetchInventoryAlerts(); }
+  void initState() {
+    super.initState();
+    _fetchInventoryAlerts();
+    _fetchSalesData();
+  }
 
+  // Reads the same 'transactions' + 'transaction_items' tables bakerym2's
+  // AppProvider.loadAllTransactions()/todayTransactions/topSellers use, and
+  // derives this week's revenue/orders/avg, the 7-day bar chart, top
+  // products, and recent transactions from real data instead of stubs.
+  Future<void> _fetchSalesData() async {
+    setState(() => _loadingSales = true);
+    try {
+      final now = DateTime.now();
+      final todayBound = DateTime(now.year, now.month, now.day);
+      final weekStart = todayBound.subtract(const Duration(days: 6));
+      final prevWeekStart = weekStart.subtract(const Duration(days: 7));
+
+      final rows = List<Map<String, dynamic>>.from(
+        await supabase.from('transactions')
+            .select('id, total_amount, transacted_at, '
+                'transaction_items(product_name, quantity, subtotal)')
+            .gte('transacted_at', prevWeekStart.toUtc().toIso8601String())
+            .order('transacted_at', ascending: false));
+
+      final thisWeek = <Map<String, dynamic>>[];
+      final prevWeek = <Map<String, dynamic>>[];
+      final today = <Map<String, dynamic>>[];
+      final byWeekday = List<double>.filled(7, 0.0);
+      // Today-only aggregation, matching bakerym2's AppProvider.topSellers
+      // getter exactly (counts/revenue from todayTransactions, not the week).
+      final productAgg = <String, Map<String, num>>{};
+
+      for (final r in rows) {
+        final txAt = DateTime.tryParse(r['transacted_at'] as String? ?? '')?.toLocal();
+        if (txAt == null) continue;
+        final total = ((r['total_amount'] ?? 0) as num).toDouble();
+
+        if (!txAt.isBefore(weekStart)) {
+          thisWeek.add(r);
+          final dayIdx = txAt.weekday - 1; // Mon=0..Sun=6
+          byWeekday[dayIdx] += total;
+        } else if (!txAt.isBefore(prevWeekStart)) {
+          prevWeek.add(r);
+        }
+
+        if (!txAt.isBefore(todayBound)) {
+          today.add(r);
+          for (final item in (r['transaction_items'] as List? ?? [])) {
+            final name = item['product_name'] as String? ?? '-';
+            final qty  = ((item['quantity'] ?? 0) as num).toInt();
+            final sub  = ((item['subtotal'] ?? 0) as num).toDouble();
+            final agg  = productAgg.putIfAbsent(name, () => {'qty': 0, 'revenue': 0.0});
+            agg['qty']     = (agg['qty']     as int)    + qty;
+            agg['revenue'] = (agg['revenue'] as double) + sub;
+          }
+        }
+      }
+
+      final weekRevenue = thisWeek.fold(0.0, (s, r) => s + ((r['total_amount'] ?? 0) as num).toDouble());
+      final prevRevenue = prevWeek.fold(0.0, (s, r) => s + ((r['total_amount'] ?? 0) as num).toDouble());
+      final growth = prevRevenue > 0 ? ((weekRevenue - prevRevenue) / prevRevenue) * 100 : 0.0;
+
+      final topList = productAgg.entries
+          .map((e) => _TopProduct(
+                name: e.key,
+                qtySold: e.value['qty'] as int,
+                revenue: e.value['revenue'] as double,
+              ))
+          .toList()
+        ..sort((a, b) => b.qtySold.compareTo(a.qtySold));
+
+      // Recent Transactions has no time-window label in the UI, so this
+      // matches bakerym2's dashboard (today's transactions) rather than the
+      // week window used by the explicitly week-labeled sections above.
+      final recent = today.take(5).map((r) {
+        final items = (r['transaction_items'] as List? ?? [])
+            .map((i) => '${i['product_name']} × ${i['quantity']}')
+            .join(', ');
+        return _Transaction(
+          // Same format as BakeryTransaction.displayTxNumber (last 6 chars).
+          id: '#${(r['id'] as String).substring((r['id'] as String).length - 6).toUpperCase()}',
+          items: items.isEmpty ? '-' : items,
+          total: ((r['total_amount'] ?? 0) as num).toDouble(),
+          createdAt: DateTime.parse(r['transacted_at'] as String).toLocal(),
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _weekRevenue    = weekRevenue;
+        _weekOrders     = thisWeek.length;
+        _avgOrderValue  = thisWeek.isEmpty ? 0.0 : weekRevenue / thisWeek.length;
+        _revenueGrowth  = growth;
+        _weeklyBars     = byWeekday;
+        _topProducts    = topList.take(5).toList();
+        _recentTransactions = recent;
+        _loadingSales   = false;
+      });
+    } catch (e) {
+      debugPrint('fetchSalesData error: $e');
+      if (mounted) setState(() => _loadingSales = false);
+    }
+  }
+
+  // bakerym2's actual products schema is `stock` / `low_stock_threshold` /
+  // `is_active` (see AppProvider.loadProducts) — not stock_qty/low_stock_level/
+  // status/is_out_of_stock, which this screen was querying before.
   Future<void> _fetchInventoryAlerts() async {
     try {
       final rows = List<Map<String, dynamic>>.from(
         await supabase.from('products')
-            .select('id, name, stock_qty, low_stock_level, is_out_of_stock, is_low_stock, image_url')
-            .eq('status', 'active')
-            .or('is_out_of_stock.eq.true,is_low_stock.eq.true')
-            .order('is_out_of_stock', ascending: false),
+            .select('id, name, stock, low_stock_threshold, image_url')
+            .eq('is_active', true),
       );
       setState(() {
-        _outOfStockProducts = rows.where((r) => r['is_out_of_stock'] == true).toList();
-        _lowStockProducts   = rows.where((r) => r['is_low_stock'] == true && r['is_out_of_stock'] == false).toList();
+        _outOfStockProducts = rows.where((r) => ((r['stock'] ?? 0) as num) <= 0).toList();
+        _lowStockProducts   = rows.where((r) {
+          final stock = ((r['stock'] ?? 0) as num);
+          final low   = ((r['low_stock_threshold'] ?? 10) as num);
+          return stock > 0 && stock <= low;
+        }).toList();
         _loadingInventory   = false;
       });
     } catch (e) { setState(() => _loadingInventory = false); }
@@ -125,7 +214,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SafeArea(child: Stack(children: [
         RefreshIndicator(
           color: kPrimary,
-          onRefresh: _fetchInventoryAlerts,
+          onRefresh: () => Future.wait([_fetchInventoryAlerts(), _fetchSalesData()]),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 36, 16, 130),
             children: [
@@ -185,71 +274,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // ── Quick Actions ─────────────────────────────────────────────────────────
   Widget _buildQuickActions() {
-    // Define all quick actions
+    // Mirrors the web sidebar (owner_shell.dart), minus the items already in
+    // the phone's bottom bar (Dashboard, Products, Materials, Settings).
+    // Same order and icons as the web.
+    void open(Widget screen) =>
+        Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
     final List<Map<String, dynamic>> actions = [
       {
-        'icon':  Icons.point_of_sale_rounded,
-        'label': 'Sales',
-        'color': kPrimary,
-        'bg':    const Color(0xFFEAF1F8),
-        'onTap': () => _comingSoon('Sales / POS'),
-      },
-      {
-        'icon':  Icons.restaurant_outlined,
-        'label': 'Recipe',
-        'color': const Color(0xFF1B7E4B),
-        'bg':    const Color(0xFFE6F4ED),
-        'onTap': () => Navigator.push(context,
-           MaterialPageRoute(builder: (_) => const RecipeListScreen())),
-      },
-      {
-        'icon':  Icons.people_outline_rounded,
-        'label': 'Staff',
-        'color': const Color(0xFF6A1B9A),
-        'bg':    const Color(0xFFF3E5F5),
-        'onTap': () => Navigator.push(context,
-           MaterialPageRoute(builder: (_) => const StaffScreen())),
-        //'onTap': () => _comingSoon('Staff Management'),
-        // TODO: Replace with: Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffScreen()))
-      },
-      {
-        'icon':  Icons.bar_chart_rounded,
-        'label': 'Reports',
-        'color': const Color(0xFFCC5500),
-        'bg':    const Color(0xFFFFF0E6),
-        'onTap': () => _comingSoon('Reports'),
-        // TODO: Replace with: Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen()))
-      },
-      {
-        'icon':  Icons.money_off_rounded,
-        'label': 'Expenses',
-        'color': const Color(0xFFB91C1C),
-        'bg':    const Color(0xFFFFEEEE),
-        'onTap': () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const ExpensesScreen())),
-      },
-      {
-        'icon':  Icons.local_shipping_outlined,
-        'label': 'Suppliers',
+        'icon':  Icons.receipt_long_outlined,
+        'label': 'Transactions',
         'color': const Color(0xFF1D6FA4),
         'bg':    const Color(0xFFE8F2FA),
-        'onTap': () => _comingSoon('Suppliers'),
+        'onTap': () => open(const OwnerTransactionsScreen()),
       },
       {
-        'icon':  Icons.layers_rounded,
+        'icon':  Icons.local_fire_department_outlined,
+        'label': 'Production',
+        'color': const Color(0xFFCC5500),
+        'bg':    const Color(0xFFFFF0E6),
+        'onTap': () => open(const OwnerProductionScreen()),
+      },
+      {
+        'icon':  Icons.warehouse_outlined,
         'label': 'Inventory',
         'color': const Color(0xFF355872),
         'bg':    const Color(0xFFEAF1F8),
-        'onTap': () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const InventoryScreen())),
+        'onTap': () => open(const InventoryScreen()),
       },
       {
-        'icon':  Icons.access_time_rounded,
-        'label': 'Shift Logs',
-        'color': const Color(0xFF1D6FA4),
-        'bg':    const Color(0xFFE8F2FA),
-        'onTap': () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const ShiftLogsScreen())),
+        'icon':  Icons.assessment_outlined,
+        'label': 'Analysis',
+        'color': const Color(0xFFB91C1C),
+        'bg':    const Color(0xFFFFEEEE),
+        'onTap': () => open(const OwnerAnalysisScreen()),
+      },
+      {
+        'icon':  Icons.people_outline,
+        'label': 'Staff',
+        'color': const Color(0xFF6A1B9A),
+        'bg':    const Color(0xFFF3E5F5),
+        'onTap': () => open(const StaffScreen()),
       },
     ];
 
@@ -265,10 +330,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               blurRadius: 6, offset: const Offset(0, 3))],
         ),
         child: LayoutBuilder(builder: (context, constraints) {
-          // Responsive: fix item size, let columns flow naturally
-          const double itemWidth = 72;
-          final int cols = (constraints.maxWidth / itemWidth).floor().clamp(4, 8);
-          final int rows = (actions.length / cols).ceil();
+          // Fit as many columns as the width allows (min ~58px per item),
+          // then balance rows so nothing is left alone on the last row
+          // (e.g. 5 items → one row of 5, or 3+2 — never 4+1).
+          const double minItemWidth = 58;
+          final int maxCols =
+              (constraints.maxWidth / minItemWidth).floor().clamp(1, actions.length);
+          final int rows = (actions.length / maxCols).ceil();
+          final int cols = (actions.length / rows).ceil();
 
           return Column(
             children: List.generate(rows, (row) {
@@ -278,14 +347,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               return Padding(
                 padding: EdgeInsets.only(bottom: row < rows - 1 ? 20 : 0),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: rowItems.map((a) => _actionItem(
-                    icon:  a['icon']  as IconData,
-                    label: a['label'] as String,
-                    color: a['color'] as Color,
-                    bg:    a['bg']    as Color,
-                    onTap: a['onTap'] as VoidCallback,
-                  )).toList(),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Equal-width cells keep columns aligned between rows.
+                    ...rowItems.map((a) => Expanded(child: _actionItem(
+                      icon:  a['icon']  as IconData,
+                      label: a['label'] as String,
+                      color: a['color'] as Color,
+                      bg:    a['bg']    as Color,
+                      onTap: a['onTap'] as VoidCallback,
+                    ))),
+                    // Pad a short last row so its items stay in the grid.
+                    for (var i = rowItems.length; i < cols; i++)
+                      const Expanded(child: SizedBox()),
+                  ],
                 ),
               );
             }),
@@ -322,6 +397,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _comingSoon(String name) {
+    // Kept for now in case you want to wire it to a future action;
+    // no button currently calls this after trimming Quick Actions to
+    // only the modules that exist in bakerym2.
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('$name coming soon!',
           style: const TextStyle(fontFamily: 'Poppins', fontSize: 13)),
@@ -432,7 +510,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           height: 100,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end,
             children: List.generate(_weeklyBars.length, (i) {
-              final pct = _weeklyBars[i] / maxVal;
+              final pct = maxVal > 0 ? _weeklyBars[i] / maxVal : 0.0;
               final isToday = i == todayIndex;
               return Expanded(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -509,8 +587,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _alertProductRow(Map<String, dynamic> p, {required bool isOut}) {
     final String? img = p['image_url'] as String?;
-    final double qty  = ((p['stock_qty'] ?? 0) as num).toDouble();
-    final double low  = ((p['low_stock_level'] ?? 5) as num).toDouble();
+    final double qty  = ((p['stock'] ?? 0) as num).toDouble();
+    final double low  = ((p['low_stock_threshold'] ?? 10) as num).toDouble();
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -553,6 +631,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // ── Top Products ──────────────────────────────────────────────────────────
   Widget _buildTopProducts() {
+    if (_topProducts.isEmpty) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _sectionTitle('Top Products', icon: Icons.emoji_events_rounded),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: Colors.grey.shade200,
+                  blurRadius: 6, offset: const Offset(0, 3))]),
+          child: Text(_loadingSales ? 'Loading…' : 'No sales yet today',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade500,
+                  fontFamily: 'Poppins')),
+        ),
+      ]);
+    }
     final int maxQty = _topProducts.map((p) => p.qtySold).reduce((a, b) => a > b ? a : b);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _sectionTitle('Top Products', icon: Icons.emoji_events_rounded),
@@ -565,7 +661,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 blurRadius: 6, offset: const Offset(0, 3))]),
         child: Column(children: List.generate(_topProducts.length, (i) {
           final p = _topProducts[i];
-          final pct = p.qtySold / maxQty;
+          final pct = maxQty > 0 ? p.qtySold / maxQty : 0.0;
           final isFirst = i == 0;
           return Padding(
             padding: const EdgeInsets.only(bottom: 14),

@@ -132,7 +132,7 @@ class _OwnerProductsScreenState extends State<OwnerProductsScreen> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFBBDEFB), width: 1.5),
+                borderSide: const BorderSide(color: Color(0xFFD6E3ED), width: 1.5),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -168,7 +168,7 @@ class _OwnerProductsScreenState extends State<OwnerProductsScreen> {
               decoration: BoxDecoration(
                 color: kSurface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFBBDEFB)),
+                border: Border.all(color: const Color(0xFFD6E3ED)),
               ),
               child: Text('${filtered.length} product${filtered.length == 1 ? '' : 's'}',
                   style: const TextStyle(fontSize: 12, color: kPrimary, fontWeight: FontWeight.w600)),
@@ -848,7 +848,7 @@ void _showArchivedDialog(BuildContext context) async {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFE3F2FD),
+                                      color: const Color(0xFFEAF1F8),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(p.category,
@@ -973,7 +973,7 @@ class _FilterChip extends StatelessWidget {
     final Color borderColor = danger && !selected ? kError
         : warn && !selected ? kWarning
         : selected ? kPrimary
-        : const Color(0xFFBBDEFB);
+        : const Color(0xFFD6E3ED);
     final Color bgColor = selected ? kPrimary
         : danger ? const Color(0xFFFFEBEE)
         : warn ? const Color(0xFFFFF3E0)
@@ -1055,7 +1055,7 @@ class _ProductGridCard extends StatelessWidget {
         border: Border.all(
           color: p.isOutOfStock ? kError.withAlpha(80)
               : p.isLowStock ? kWarning.withAlpha(80)
-              : const Color(0xFFBBDEFB),
+              : const Color(0xFFD6E3ED),
           width: p.isOutOfStock || p.isLowStock ? 1.5 : 1,
         ),
         boxShadow: const [BoxShadow(color: Color(0x121565C0), blurRadius: 8, offset: Offset(0, 3))],
@@ -1201,7 +1201,7 @@ class _ProductList extends StatelessWidget {
             border: Border.all(
               color: p.isOutOfStock ? kError.withAlpha(80)
                   : p.isLowStock ? kWarning.withAlpha(80)
-                  : const Color(0xFFBBDEFB),
+                  : const Color(0xFFD6E3ED),
               width: p.isOutOfStock || p.isLowStock ? 1.5 : 1,
             ),
             boxShadow: const [BoxShadow(color: Color(0x121565C0), blurRadius: 8, offset: Offset(0, 3))],

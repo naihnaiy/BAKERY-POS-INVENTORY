@@ -585,6 +585,10 @@ class _BatchCard extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         color: kPrimary))),
+          ]),
+          const SizedBox(height: 6),
+          // Tags wrap onto extra lines on narrow screens instead of overflowing.
+          Wrap(spacing: 0, runSpacing: 6, children: [
             if (b.batchNumber != null) ...[
                 Container(
                   margin: const EdgeInsets.only(right: 6),
@@ -639,11 +643,9 @@ class _BatchCard extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 8),
-          Row(children: [
+          Wrap(spacing: 12, runSpacing: 6, children: [
             _BatchStat('Produced', '${b.quantityProduced}', Colors.green),
-            const SizedBox(width: 12),
             _BatchStat('Waste', '${b.quantityWaste}', kError),
-            const SizedBox(width: 12),
             _BatchStat('Cost', fmt.format(b.productionCost), kPrimary),
           ]),
           const SizedBox(height: 8),
@@ -803,12 +805,20 @@ class _KpiCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: color, size: 22),
           const SizedBox(height: 6),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: color)),
+          // Shrink long values (e.g. ₱12,345.00) instead of wrapping on phones.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                maxLines: 1,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: color)),
+          ),
           Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 10, color: Colors.grey)),
         ]),
       );

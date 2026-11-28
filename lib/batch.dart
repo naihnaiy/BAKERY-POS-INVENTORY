@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import 'inventory.dart';
-import 'recipe.dart';
 
 // ── Local helpers ─────────────────────────────────────────────────────────────
 TextStyle _ts(double size, {FontWeight w = FontWeight.normal, Color? color}) =>
@@ -62,67 +62,90 @@ class BatchScreen extends StatefulWidget {
 class _BatchScreenState extends State<BatchScreen> {
   final _sb = Supabase.instance.client;
   List<Map<String, dynamic>> _batches  = [];
-  List<Map<String, dynamic>> _recipes  = [];
   bool _loading = true;
   String? _error;
 
   @override
   void initState() { super.initState(); _fetchAll(); }
 
-  Future<void> _fetchAll() => Future.wait([_fetch(), _fetchRecipes()]);
+  Future<void> _fetchAll() => _fetch();
 
   Future<void> _fetch() async {
     setState(() => _loading = true);
     try {
       final rows = List<Map<String, dynamic>>.from(
-        await _sb.from('batches')
-            .select('id, quantity, date_made, expiry_date')
+        await _sb.from('production_records')
+            .select('id, quantity_produced, waste_quantity, recorded_at, expiry_date')
             .eq('product_id', widget.productId)
-            .order('date_made', ascending: false));
+            .eq('is_disposed', false)
+            .order('recorded_at', ascending: false));
       setState(() {
         _batches = rows.map((r) => {
           'id': r['id'],
-          'quantity': ((r['quantity'] ?? 0) as num).toInt(),
-          'dateMade':   r['date_made']   != null ? DateTime.tryParse(r['date_made'].toString())   : null,
-          'expiryDate': r['expiry_date'] != null ? DateTime.tryParse(r['expiry_date'].toString()) : null,
+          // Net quantity, same as bakerym2's ProductionBatch.netProduced
+          'quantity': ((r['quantity_produced'] ?? 0) as num).toInt() -
+                      ((r['waste_quantity']    ?? 0) as num).toInt(),
+          'dateMade':   r['recorded_at'] != null ? DateTime.tryParse(r['recorded_at'].toString())  : null,
+          'expiryDate': r['expiry_date'] != null ? DateTime.tryParse(r['expiry_date'].toString())  : null,
         }).toList();
         _loading = false; _error = null;
       });
     } catch (e) { setState(() { _error = '$e'; _loading = false; }); }
   }
 
-  Future<void> _fetchRecipes() async {
-    try {
-      final rows = List<Map<String, dynamic>>.from(
-        await _sb.from('recipes_v2')
-            .select('id, raw_material_id, quantity_needed, batch_size, waste_factor, unit, raw_materials(name, unit)')
-            .eq('product_id', widget.productId)
-            .eq('owner_id', _sb.auth.currentUser!.id));
-      setState(() => _recipes = rows);
-    } catch (e) { debugPrint('Recipes fetch: $e'); }
-  }
-
   Future<void> _save(int qty, DateTime dateMade, DateTime? expiryDate) async {
     try {
-      await _sb.from('batches').insert({
-        'product_id': widget.productId, 'quantity': qty,
-        'date_made': _iso(dateMade), 'owner_id': _sb.auth.currentUser!.id,
+      // bakerym2 stores the recorder's display name as plain text on the
+      // record (not a foreign key), so look it up the same way.
+      final profile = await _sb.from('profiles')
+          .select('full_name')
+          .eq('id', _sb.auth.currentUser!.id)
+          .maybeSingle();
+      final recordedBy = profile?['full_name'] as String? ?? 'Staff';
+
+      await _sb.from('production_records').insert({
+        'id':                const Uuid().v4(),
+        'product_id':        widget.productId,
+        'product_name':      widget.productName,
+        'quantity_produced': qty,
+        'waste_quantity':    0,
+        'production_cost':   0,
+        'recorded_by':       recordedBy,
+        'notes':             '',
+        'batch_type':        'fresh',
+        'recorded_at':       dateMade.toIso8601String(),
         if (expiryDate != null) 'expiry_date': _iso(expiryDate),
       });
-      await _fetch();
-      _snack('Batch saved — materials auto-deducted');
 
-      // Show optional actual usage dialog if recipe exists
-      if (_recipes.isNotEmpty && mounted) {
-        await Future.delayed(const Duration(milliseconds: 500));
-        if (mounted) _showActualUsagePrompt(qty);
-      }
+      // bakerym2 doesn't rely on a DB trigger for stock — it always calls
+      // this RPC directly after inserting a production record.
+      await _sb.rpc('adjust_stock', params: {
+        'p_product_id': widget.productId,
+        'p_qty_change': qty,
+      });
+
+      await _fetch();
+      _snack('Batch saved — stock updated');
+
     } catch (e) { _snack('Failed: $e', isError: true); }
   }
 
   Future<void> _delete(String id) async {
     try {
-      await _sb.from('batches').delete().eq('id', id);
+      // bakerym2 has no delete flow for production records (it only ever
+      // marks waste via autoExpireOldBatches), so deleting here would
+      // silently leave stock out of sync unless we reverse it ourselves.
+      final batch = _batches.firstWhere((b) => b['id'] == id,
+          orElse: () => const {});
+      final qty = batch['quantity'] as int? ?? 0;
+      // Delete first so a failed delete doesn't leave stock already reduced.
+      await _sb.from('production_records').delete().eq('id', id);
+      if (qty != 0) {
+        await _sb.rpc('adjust_stock', params: {
+          'p_product_id': widget.productId,
+          'p_qty_change': -qty,
+        });
+      }
       await _fetch();
     } catch (e) { _snack('Failed to delete: $e', isError: true); }
   }
@@ -146,214 +169,6 @@ class _BatchScreenState extends State<BatchScreen> {
   ThemeData _pickerTheme(BuildContext ctx) => Theme.of(ctx).copyWith(
     colorScheme: const ColorScheme.light(primary: kPrimary),
     textTheme: Theme.of(ctx).textTheme.apply(fontFamily: 'Poppins'));
-
-  // ── Actual Usage Prompt ───────────────────────────────────────────────────
-  void _showActualUsagePrompt(int batchQty) {
-    showDialog<void>(context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(children: [
-          Container(width: 36, height: 36,
-            decoration: BoxDecoration(color: kGreenBg,
-                borderRadius: BorderRadius.circular(10)),
-            child: const Icon(Icons.check_circle_outline, color: kGreen, size: 20)),
-          const SizedBox(width: 10),
-          Text('Batch Recorded!', style: _ts(15, w: FontWeight.w700, color: kText)),
-        ]),
-        content: Column(mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Materials have been auto-deducted based on your recipe + waste factor.',
-              style: _ts(13, color: Colors.black54)),
-          const SizedBox(height: 12),
-          Container(padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: const Color(0xFFF5F5F5),
-                borderRadius: BorderRadius.circular(8)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Estimated deductions:', style: _ts(11, w: FontWeight.w600,
-                  color: Colors.black54)),
-              const SizedBox(height: 6),
-              ..._recipes.map((r) {
-                final qty       = ((r['quantity_needed'] ?? 0) as num).toDouble();
-                final batchSize = ((r['batch_size'] ?? 100) as num).toInt();
-                final waste     = ((r['waste_factor'] ?? 0.1) as num).toDouble();
-                final unit      = r['unit'] as String? ?? '';
-                final matName   = r['raw_materials']?['name'] ?? '—';
-                final actual    = (batchQty / batchSize) * qty * (1 + waste);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Row(children: [
-                    const Icon(Icons.remove_rounded, size: 12, color: kRed),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(
-                      '$matName: ${actual.toStringAsFixed(2)} $unit',
-                      style: _ts(12, color: kText))),
-                  ]));
-              }),
-            ])),
-          const SizedBox(height: 12),
-          Text('Did you use different amounts?',
-              style: _ts(13, w: FontWeight.w600, color: kText)),
-        ]),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('No, looks correct', style: _ts(13, color: Colors.grey.shade600))),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _showActualUsageDialog(batchQty);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: kGreen,
-                foregroundColor: Colors.white, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: Text('Record Actual', style: _ts(13, w: FontWeight.w600))),
-        ]));
-  }
-
-  // ── Actual Usage Dialog ───────────────────────────────────────────────────
-  void _showActualUsageDialog(int batchQty) {
-    // Create controllers for each ingredient
-    final controllers = <String, TextEditingController>{};
-    for (final r in _recipes) {
-      final matId     = r['raw_material_id'] as String;
-      final qty       = ((r['quantity_needed'] ?? 0) as num).toDouble();
-      final batchSize = ((r['batch_size'] ?? 100) as num).toInt();
-      final waste     = ((r['waste_factor'] ?? 0.1) as num).toDouble();
-      final estimated = (batchQty / batchSize) * qty * (1 + waste);
-      controllers[matId] = TextEditingController(
-          text: estimated.toStringAsFixed(2));
-    }
-    bool saving = false;
-
-    showDialog<void>(context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) => Dialog(
-        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
-        child: SingleChildScrollView(padding: const EdgeInsets.all(20),
-          child: Column(mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Actual Usage', style: _ts(18, w: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text('Adjust quantities to match actual usage.',
-                style: _ts(12, color: Colors.grey.shade500)),
-            const SizedBox(height: 4),
-            Text('Difference from estimate will be corrected.',
-                style: _ts(11, color: Colors.grey.shade400)
-                    .copyWith(fontStyle: FontStyle.italic)),
-            const SizedBox(height: 16),
-
-            // Each ingredient input
-            ..._recipes.map((r) {
-              final matId   = r['raw_material_id'] as String;
-              final matName = r['raw_materials']?['name'] ?? '—';
-              final unit    = r['unit'] as String? ?? '';
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    const Icon(Icons.science_outlined, size: 14, color: kRecipeGreen),
-                    const SizedBox(width: 6),
-                    Text(matName, style: _ts(13, w: FontWeight.w600, color: kText)),
-                    const SizedBox(width: 4),
-                    Text('($unit)', style: _ts(11, color: kSubtext)),
-                  ]),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: controllers[matId],
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: _ts(13),
-                    decoration: InputDecoration(
-                      suffixText: unit,
-                      suffixStyle: _ts(13, color: Colors.black54),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 12),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300)),
-                      enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: Colors.grey.shade300)),
-                      focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: kGreen, width: 1.5)))),
-                ]));
-            }),
-            const SizedBox(height: 8),
-
-            Row(children: [
-              Expanded(child: OutlinedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    side: BorderSide(color: Colors.grey.shade300),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10))),
-                child: Text('Skip', style: _ts(14, color: Colors.black54)))),
-              const SizedBox(width: 12),
-              Expanded(child: ElevatedButton(
-                onPressed: saving ? null : () async {
-                  setS(() => saving = true);
-                  try {
-                    for (final r in _recipes) {
-                      final matId     = r['raw_material_id'] as String;
-                      final qty       = ((r['quantity_needed'] ?? 0) as num).toDouble();
-                      final batchSize = ((r['batch_size'] ?? 100) as num).toInt();
-                      final waste     = ((r['waste_factor'] ?? 0.1) as num).toDouble();
-                      final unit      = r['unit'] as String? ?? '';
-                      final matName   = r['raw_materials']?['name'] ?? '—';
-                      final estimated = (batchQty / batchSize) * qty * (1 + waste);
-                      final actual    = double.tryParse(
-                          controllers[matId]?.text.trim() ?? '') ?? estimated;
-                      final diff      = actual - estimated;
-
-                      if (diff.abs() > 0.001) {
-                          final current = await _sb
-                              .from('raw_materials')
-                              .select('stock_qty')
-                              .eq('id', matId)
-                              .single();
-                          final currentQty = ((current['stock_qty'] ?? 0) as num).toDouble();
-                          await _sb
-                              .from('raw_materials')
-                              .update({'stock_qty': currentQty - diff})
-                              .eq('id', matId);
-                        // Log the correction
-                        await _sb.from('material_stock_movements').insert({
-                          'raw_material_id': matId,
-                          'qty_change':      -diff,
-                          'movement_type':   'correction',
-                          'notes':           'Actual usage correction for ${widget.productName} '
-                              '(estimated: ${estimated.toStringAsFixed(2)} $unit, '
-                              'actual: ${actual.toStringAsFixed(2)} $unit)',
-                          'performed_by':    _sb.auth.currentUser!.id,
-                        });
-                      }
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    _snack('Actual usage recorded!');
-                  } catch (e) {
-                    _snack('Failed: $e', isError: true);
-                    setS(() => saving = false);
-                  }
-                },
-                style: ElevatedButton.styleFrom(backgroundColor: kGreen,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    elevation: 0),
-                child: saving
-                    ? const SizedBox(width: 18, height: 18,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : Text('Save Actual', style: _ts(14, w: FontWeight.w600)))),
-            ]),
-          ]),
-        ),
-      )));
-  }
 
   // ── Add Batch Dialog ──────────────────────────────────────────────────────
   void _showAddBatch() {
@@ -426,22 +241,6 @@ class _BatchScreenState extends State<BatchScreen> {
                 ])),
               ]),
 
-              // Recipe warning if no recipe set
-              if (_recipes.isEmpty) ...[
-                const SizedBox(height: 12),
-                Container(padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0xFFFFF8E1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFFE082))),
-                  child: Row(children: [
-                    const Icon(Icons.warning_amber_rounded, size: 16,
-                        color: Color(0xFFF57F17)),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(
-                      'No recipe set — materials won\'t be auto-deducted.',
-                      style: _ts(11, color: const Color(0xFFF57F17)))),
-                  ])),
-              ],
               const SizedBox(height: 20),
 
               Text('Quantity Baked', style: _ts(12, w: FontWeight.w600, color: kSubtext)),
@@ -557,31 +356,6 @@ class _BatchScreenState extends State<BatchScreen> {
                 Text('${widget.productCategory} · Batch Tracker',
                     style: _ts(11, color: kSubtext)),
               ])),
-              // Recipe button
-              GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => RecipeListScreen()))
-                  .then((_) => _fetchRecipes()),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(color: kRecipeGreenBg,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: kRecipeGreen.withOpacity(0.3))),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.restaurant_outlined, size: 13, color: kRecipeGreen),
-                    const SizedBox(width: 5),
-                    Text('Recipe', style: _ts(11, w: FontWeight.w600, color: kRecipeGreen)),
-                    if (_recipes.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      Container(width: 16, height: 16,
-                        decoration: const BoxDecoration(
-                            color: kRecipeGreen, shape: BoxShape.circle),
-                        child: Center(child: Text('${_recipes.length}',
-                            style: _ts(9, w: FontWeight.w700,
-                                color: Colors.white)))),
-                    ],
-                  ])),
-              ),
             ]),
             const SizedBox(height: 14),
 

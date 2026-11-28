@@ -152,7 +152,7 @@ class _OwnerStaffScreenState extends State<OwnerStaffScreen> {
                           color: selected ? kPrimary : Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: selected ? kPrimary : const Color(0xFFBBDEFB)),
+                              color: selected ? kPrimary : const Color(0xFFD6E3ED)),
                         ),
                         child: Text(
                           r[0].toUpperCase() + r.substring(1),
@@ -363,7 +363,7 @@ void _confirmDeleteStaff(BuildContext context, BakeryUser u) {
                     decoration: BoxDecoration(
                       color: selected ? kPrimary : Colors.white,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: selected ? kPrimary : const Color(0xFFBBDEFB)),
+                      border: Border.all(color: selected ? kPrimary : const Color(0xFFD6E3ED)),
                     ),
                     child: Text(r[0].toUpperCase() + r.substring(1),
                         style: TextStyle(

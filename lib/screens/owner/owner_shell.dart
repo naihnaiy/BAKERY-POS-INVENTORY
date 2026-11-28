@@ -10,7 +10,6 @@ import 'owner_production_screen.dart';
 import 'owner_analysis.dart';
 import 'owner_staff_screen.dart';
 import 'owner_settings.dart';
-import 'owner_recipe.dart';
 
 class OwnerShell extends StatefulWidget {
   const OwnerShell({super.key});
@@ -29,7 +28,6 @@ class _OwnerShellState extends State<OwnerShell> {
     _NavItem(icon: Icons.warehouse_outlined,             label: 'Inventory'),
     _NavItem(icon: Icons.science_outlined,               label: 'Materials'),
     _NavItem(icon: Icons.assessment_outlined,            label: 'Analysis'),
-    _NavItem(icon: Icons.menu_book_outlined,             label: 'Recipes'),
     _NavItem(icon: Icons.people_outline,                 label: 'Staff'),
     _NavItem(icon: Icons.settings_outlined,              label: 'Settings'),
   ];
@@ -42,7 +40,6 @@ class _OwnerShellState extends State<OwnerShell> {
     OwnerInventoryScreen(),
     OwnerMaterialsScreen(),
     OwnerAnalysisScreen(),
-    RecipeListScreen(),
     OwnerStaffScreen(),
     OwnerSettingsScreen(),
   ];

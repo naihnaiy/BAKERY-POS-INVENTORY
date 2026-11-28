@@ -4,6 +4,9 @@ import 'dashboard.dart';
 import 'product_management.dart';
 import 'inventory.dart';
 import 'materials.dart';
+// Same Settings screen as the web/desktop UI (store info, discounts, VAT,
+// password, logout), so both UIs share one settings implementation.
+import 'screens/owner/owner_settings.dart' show OwnerSettingsScreen;
 
 const Color kPrimary = Color(0xFF355872);
 
@@ -59,6 +62,13 @@ class NotchedNavBar extends StatelessWidget {
 
   void _handleTap(BuildContext context, int index) {
     if (index == selectedIndex) return;
+    // Settings opens as a normal page on top (with a back arrow) instead of
+    // replacing the current tab, so don't move the highlight to it.
+    if (index == 3) {
+      Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const OwnerSettingsScreen()));
+      return;
+    }
     onTap(index);
     switch (index) {
       case 0:
@@ -73,10 +83,6 @@ class NotchedNavBar extends StatelessWidget {
         Navigator.of(context).pushAndRemoveUntil(
             _route(const MaterialsScreen()), (r) => false);
         break;
-      case 3:
-       //Navigator.of(context).pushAndRemoveUntil(
-          /*route(const SettingsScreen()), (r) => false); */
-          break;
     }
   }
 

@@ -63,7 +63,7 @@ class AnalysisHelper {
           itemId: product.id,
           itemName: product.name,
           currentStock: product.stock,
-          lowStockLevel: 10,
+          lowStockLevel: product.lowStockThreshold ?? 10,
           consumptionRate: hourlyRate,
           projectedRunoutTime: projectedTime,
           recommendedBatchSize: recommendedBatch,

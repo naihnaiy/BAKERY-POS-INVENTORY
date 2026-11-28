@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:frontend/dashboard.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'providers/app_provider.dart';
 import 'signup_screen.dart';
 import 'dashboard.dart';
 
@@ -12,6 +13,11 @@ TextStyle _ts(double size, {FontWeight w = FontWeight.normal, Color? color}) =>
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
+
+  /// True while a phone LoginScreen is mounted. main.dart checks this so a
+  /// sign-out triggered *from* this screen (non-owner rejected) doesn't
+  /// replace it and wipe the error message.
+  static bool isShowing = false;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -26,7 +32,14 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    LoginScreen.isShowing = true;
+  }
+
+  @override
   void dispose() {
+    LoginScreen.isShowing = false;
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -58,17 +71,24 @@ class _LoginScreenState extends State<LoginScreen> {
       final role = profile['role'] as String;
 
       // 3. Route based on role
-      if (mounted) {
-        if (role == 'owner') {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const DashboardScreen()),
-          );
-        } else if (role == 'cashier') {
-          // TODO: Replace with your CashierScreen when ready
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const DashboardScreen()),
-          );
+      // The phone UI is the owner's app only. Staff (cashier, manager, baker,
+      // helper) use the web/desktop UI, which has the POS and role routing.
+      if (role != 'owner') {
+        await supabase.auth.signOut();
+        if (mounted) {
+          setState(() => _errorMessage =
+              'The mobile app is for the owner only. '
+              'Please sign in on a tablet or computer.');
         }
+        return;
+      }
+      if (mounted) {
+        // Load the owner into AppProvider too, so the web UI and the shared
+        // product actions see the same signed-in user.
+        context.read<AppProvider>().restoreSession();
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+        );
       }
     } on AuthException catch (e) {
       setState(() => _errorMessage = _parseAuthError(e.message));

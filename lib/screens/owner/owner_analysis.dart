@@ -47,14 +47,19 @@ class _OwnerAnalysisScreenState extends State<OwnerAnalysisScreen> {
           final filtered = _getFiltered(app.dailyReports);
           final paged = _getPage(filtered);
           final totalPages = (filtered.length / _pageSize).ceil();
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // Narrow screens (phone / small tablet): stack the side panels above
+          // the report list instead of a fixed 264px column beside it.
+          final compact = MediaQuery.sizeOf(context).width < 800;
+          final sidePanels = Column(
             children: [
-              // ── Left: report list ──────────────────────────────────────
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+              _GeneratePanel(
+                onGenerate: _handleGenerateReport(context, app),
+              ),
+              const SizedBox(height: 12),
+              _WeeklyGlancePanel(reports: app.dailyReports),
+            ],
+          );
+          final reportList = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (app.reportsError != null) ...[
@@ -74,10 +79,11 @@ class _OwnerAnalysisScreenState extends State<OwnerAnalysisScreen> {
                       const SizedBox(height: 10),
                        Row(
                           children: [
-                            // Date chips
+                            // Date chips (wrap onto a second line if narrow)
+                            Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [
                             for (final label in ['All','This Week', 'This Month'])
                               Padding(
-                                padding: const EdgeInsets.only(right: 6),
+                                padding: EdgeInsets.zero,
                                 child: ChoiceChip(
                                   label: Text(label, style: const TextStyle(fontSize: 11, fontFamily: 'Poppins')),
                                   selected: _dateFilter == label,
@@ -86,7 +92,7 @@ class _OwnerAnalysisScreenState extends State<OwnerAnalysisScreen> {
                                   labelStyle: TextStyle(color: _dateFilter == label ? kPrimary : const Color(0xFF8A96A3)),
                                 ),
                               ),
-                            const Spacer(),  // 👈 pushes sort icon to the right
+                            ])),
                             IconButton(
                               icon: Icon(
                                 Icons.sort_rounded,
@@ -127,8 +133,10 @@ class _OwnerAnalysisScreenState extends State<OwnerAnalysisScreen> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(top: 16, bottom: 8),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: 4,
                             children: [
                               // Previous button
                               TextButton.icon(
@@ -192,23 +200,33 @@ class _OwnerAnalysisScreenState extends State<OwnerAnalysisScreen> {
                           ),
                         ),
                     ],
-                  ),
+                  );
+
+          if (compact) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [sidePanels, const SizedBox(height: 20), reportList],
+              ),
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── Left: report list ──────────────────────────────────────
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: reportList,
                 ),
               ),
-
               SizedBox(
                 width: 264,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
-                  child: Column(
-                    children: [
-                      _GeneratePanel(
-                        onGenerate: _handleGenerateReport(context, app),
-                      ),
-                      const SizedBox(height: 12),
-                      _WeeklyGlancePanel(reports: app.dailyReports),
-                    ],
-                  ),
+                  child: sidePanels,
                 ),
               ),
             ],
@@ -638,7 +656,9 @@ Future<void> _sendQuestion() async {
         children: [
           const Row(
             children: [
-              Text('🤖', style: TextStyle(fontSize: 16)),
+              // Material icon instead of the 🤖 emoji, which Flutter web
+              // can't draw without an emoji font.
+              Icon(Icons.smart_toy_outlined, color: Colors.white, size: 18),
               SizedBox(width: 6),
               Text(
                 'AI Business Insights',
@@ -710,15 +730,23 @@ Future<void> _sendQuestion() async {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            isUser ? '👤 You' : '🤖 AI Analyst',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontFamily: 'Poppins',
-                              fontWeight: FontWeight.w600,
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(
+                              isUser ? Icons.person_outline : Icons.smart_toy_outlined,
+                              size: 11,
                               color: isUser ? Colors.white70 : Colors.white54,
                             ),
-                          ),
+                            const SizedBox(width: 4),
+                            Text(
+                              isUser ? 'You' : 'AI Analyst',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontFamily: 'Poppins',
+                                fontWeight: FontWeight.w600,
+                                color: isUser ? Colors.white70 : Colors.white54,
+                              ),
+                            ),
+                          ]),
                           const SizedBox(height: 3),
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxHeight: 500),
@@ -882,7 +910,9 @@ class _ReportPanelState extends State<_ReportPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 4,
                       children: [
                         Text(
                           AnalysisHelper.formatDateReadable(
@@ -989,6 +1019,7 @@ class _ReportDetailDialog extends StatefulWidget {
 
 class _ReportDetailDialogState extends State<_ReportDetailDialog> {
   int _selectedSection = 0;
+  bool _showAi = false; // narrow-screen only: AI Insights tab selected
 
   static const _sections = [
     (icon: Icons.warning_amber_rounded, label: 'Reorder Alerts',   color: Color(0xFFCC5500)),
@@ -1002,13 +1033,19 @@ class _ReportDetailDialogState extends State<_ReportDetailDialog> {
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
+    // Three columns need ~176 + 340 + a readable content column. Below that,
+    // stack everything in one scrolling column with section tabs on top.
+    final compact = screenSize.width < 1000;
+    final phone   = screenSize.width < 600;
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: screenSize.width * 0.04,
-        vertical: screenSize.height * 0.04,
-      ),
+      insetPadding: phone
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 16)
+          : EdgeInsets.symmetric(
+              horizontal: screenSize.width * 0.04,
+              vertical: screenSize.height * 0.04,
+            ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1100),
         child: ClipRRect(
@@ -1021,8 +1058,54 @@ class _ReportDetailDialogState extends State<_ReportDetailDialog> {
                   report: widget.report,
                   isToday: widget.isToday,
                   onDelete: widget.onDelete,
+                  compact: compact,
                 ),
 
+                if (compact) ...[
+                  // On narrow screens "AI Insights" is the first tab instead
+                  // of a panel at the very bottom of a long scroll.
+                  _SectionTabStrip(
+                    sections: [
+                      (icon: Icons.smart_toy_outlined, label: 'AI Insights',
+                       color: kPrimary),
+                      ..._sections,
+                    ],
+                    indexOffset: 1,
+                    selected: _showAi ? 0 : _selectedSection + 1,
+                    report: widget.report,
+                    onSelect: (i) => setState(() {
+                      if (i == 0) {
+                        _showAi = true;
+                      } else {
+                        _showAi = false;
+                        _selectedSection = i - 1;
+                      }
+                    }),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.all(phone ? 14 : 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Both stay mounted (Offstage) so generated insights
+                          // and chat aren't lost when switching tabs.
+                          Offstage(
+                            offstage: !_showAi,
+                            child: _AiInsightsSidePanel(report: widget.report),
+                          ),
+                          Offstage(
+                            offstage: _showAi,
+                            child: _SectionContent(
+                              sectionIndex: _selectedSection,
+                              report: widget.report,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1067,36 +1150,66 @@ class _DialogHeader extends StatelessWidget {
   final DailyReport report;
   final bool isToday;
   final VoidCallback onDelete;
+  final bool compact;
 
   const _DialogHeader({
     required this.report,
     required this.isToday,
     required this.onDelete,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final badges = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        _Badge(
+          label: '${report.reorderAlerts.length} Reorder',
+          color: const Color(0xFFCC5500),
+          bg: const Color(0xFFFFF0E6),
+        ),
+        _Badge(
+          label: '${report.expiryRisks.length} Expiry',
+          color: const Color(0xFFB91C1C),
+          bg: const Color(0xFFFFEEEE),
+        ),
+        _Badge(
+          label: '${report.pricingSuggestions.length} Pricing Watch',
+          color: const Color(0xFF1B7E4B),
+          bg: const Color(0xFFE6F4ED),
+        ),
+      ],
+    );
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 16, 12, 16),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(16, 12, 4, 12)
+          : const EdgeInsets.fromLTRB(24, 16, 12, 16),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Color(0xFFECEEF1))),
       ),
       child: Row(
+        crossAxisAlignment:
+            compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          // Date & subtitle
+          // Date & subtitle (+ badges underneath on narrow screens)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 4,
                   children: [
                     Text(
                       AnalysisHelper.formatDateReadable( DateTime.tryParse(report.reportDate) ?? DateTime.now()),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, fontFamily: 'Poppins', color: Color(0xFF1A2535),),
+                      style: TextStyle(fontSize: compact ? 16 : 18, fontWeight: FontWeight.w700, fontFamily: 'Poppins', color: const Color(0xFF1A2535),),
                     ),
-                    if (isToday) ...[
-                      const SizedBox(width: 10),
+                    if (isToday)
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                         decoration: BoxDecoration(
@@ -1113,7 +1226,6 @@ class _DialogHeader extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -1121,31 +1233,18 @@ class _DialogHeader extends StatelessWidget {
                   style: const TextStyle(fontSize: 12, fontFamily: 'Poppins', color: Color(0xFF8A96A3),
                   ),
                 ),
+                if (compact) ...[
+                  const SizedBox(height: 8),
+                  badges,
+                ],
               ],
             ),
           ),
 
-          Wrap(
-            spacing: 8,
-            children: [
-              _Badge(
-                label: '${report.reorderAlerts.length} Reorder',
-                color: const Color(0xFFCC5500),
-                bg: const Color(0xFFFFF0E6),
-              ),
-              _Badge(
-                label: '${report.expiryRisks.length} Expiry',
-                color: const Color(0xFFB91C1C),
-                bg: const Color(0xFFFFEEEE),
-              ),
-              _Badge(
-                label: '${report.pricingSuggestions.length} Pricing Watch',
-                color: const Color(0xFF1B7E4B),
-                bg: const Color(0xFFE6F4ED),
-              ),
-            ],
-          ),
-          const SizedBox(width: 16),
+          if (!compact) ...[
+            badges,
+            const SizedBox(width: 16),
+          ],
           IconButton(
             icon: const Icon(Icons.delete_outline),
             color: const Color(0xFFB91C1C),
@@ -1161,6 +1260,92 @@ class _DialogHeader extends StatelessWidget {
             tooltip: 'Close',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Narrow-screen replacement for [_SectionNavRail]: a horizontal, scrollable
+/// row of section chips under the header.
+class _SectionTabStrip extends StatelessWidget {
+  final List<({IconData icon, String label, Color color})> sections;
+  final int selected;
+  final DailyReport report;
+  final ValueChanged<int> onSelect;
+
+  /// Number of extra tabs placed before the report sections (e.g. AI Insights),
+  /// so badge counts still line up with the right section.
+  final int indexOffset;
+
+  const _SectionTabStrip({
+    required this.sections,
+    required this.selected,
+    required this.report,
+    required this.onSelect,
+    this.indexOffset = 0,
+  });
+
+  int _badgeCount(int index) {
+    switch (index - indexOffset) {
+      case 0: return report.reorderAlerts.length;
+      case 1: return report.expiryRisks.length;
+      case 5: return report.pricingSuggestions.length;
+      default: return 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Wraps onto extra lines so every section is visible on phones
+    // (a horizontal scroll can't be mouse-dragged on Flutter web).
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: List.generate(sections.length, (i) {
+          final s = sections[i];
+          final isSelected = i == selected;
+          final count = _badgeCount(i);
+          return GestureDetector(
+            onTap: () => onSelect(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: isSelected ? s.color.withValues(alpha: 0.1) : const Color(0xFFF5F6F8),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isSelected ? s.color.withValues(alpha: 0.35) : Colors.transparent,
+                ),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(s.icon, size: 15, color: isSelected ? s.color : const Color(0xFF8A96A3)),
+                const SizedBox(width: 6),
+                Text(s.label, style: TextStyle(
+                  fontSize: 12, fontFamily: 'Poppins',
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: isSelected ? s.color : const Color(0xFF5F6B78),
+                )),
+                if (count > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: s.color.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text('$count', style: TextStyle(
+                      fontSize: 10, fontWeight: FontWeight.w700,
+                      fontFamily: 'Poppins', color: s.color)),
+                  ),
+                ],
+              ]),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -1490,7 +1675,17 @@ class _ReorderAlertTile extends StatelessWidget {
         Text(alert.itemName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFamily: 'Poppins', color: Color(0xFFCC5500))),
         const SizedBox(height: 5),
         _InfoRow(label: 'Current Stock', value: '${alert.currentStock} ${alert.unit}'),
-        _InfoRow(label: 'Projected Runout', value: AnalysisHelper.formatTimeReadable(alert.projectedRunoutTime)),
+        // Runout time is only meaningful when there's stock left AND a sales
+        // rate to project from; otherwise say why instead of showing the
+        // report's own timestamp.
+        _InfoRow(
+          label: 'Projected Runout',
+          value: alert.currentStock <= 0
+              ? 'Out of stock'
+              : alert.consumptionRate <= 0
+                  ? 'No sales yet to project'
+                  : AnalysisHelper.formatTimeReadable(alert.projectedRunoutTime),
+        ),
         _InfoRow(label: 'Recommended Batch', value: '${alert.recommendedBatchSize} ${alert.unit}'),
       ]),
     );
