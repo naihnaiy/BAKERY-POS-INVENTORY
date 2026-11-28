@@ -6,6 +6,12 @@ import 'package:uuid/uuid.dart';
 import '../models.dart';
 import '../utils/analysis_helper.dart';
 
+/// Name of the deployed Supabase Edge Function that creates staff accounts.
+/// Source: supabase/functions/create-staff/index.ts — it was deployed from the
+/// dashboard under the auto-generated name "swift-task". If you redeploy it
+/// with a different name, change this one string.
+const String kCreateStaffFunction = 'swift-task';
+
 class AppProvider extends ChangeNotifier {
   BakeryUser? currentUser;
   List<Product> products = [];
@@ -604,7 +610,7 @@ Future<bool> deleteProduct(String id) async {
     String? pin,
   }) async {
     try {
-      final res = await _db.functions.invoke('create-staff', body: {
+      final res = await _db.functions.invoke(kCreateStaffFunction, body: {
         'full_name': fullName,
         'email':     email,
         'password':  password,
